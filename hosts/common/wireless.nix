@@ -50,7 +50,7 @@
         authProtocols = ["WPA-EAP"];
         auth = ''
           pairwise=CCMP
-          group=CCMP TKIP
+          group=CCMP
           eap=TTLS
           domain_suffix_match="semfio.usp.br"
           ca_cert="${./eduroam-cert.pem}"
