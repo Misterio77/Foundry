@@ -56,8 +56,7 @@
       };
       "291550" = {
         name = "Brawlhalla";
-        compatTool = "proton_9";
-        env.PROTON_USE_WINED3D = "1";
+        compatTool = pkgs.dwproton-bin;
         wrappers = ["gamemoderun"];
         args = ["-framefix" "-framefixunbounded" "-noeac"];
       };
