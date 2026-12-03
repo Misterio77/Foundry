@@ -13,15 +13,14 @@ personal calendar/task edits:
 systemctl --user start vdirsyncer-calendar_personal.service
 ```
 
-Use `vdirsyncer-calendar_usp.service` or `vdirsyncer-calendar_mgc.service` for
-the other accounts. Failed pairs retry on their next timer tick; they don't
-block healthy pairs.
+Use `vdirsyncer-calendar_usp.service` for the USP account. Failed pairs retry on
+their next timer tick; they don't block healthy pairs.
 Inspect an individual pair with `systemctl --user status vdirsyncer-calendar_personal`
-and `journalctl --user -u vdirsyncer-calendar_personal` (likewise `calendar_usp`
-and `calendar_mgc`). Each pair has its own five-minute timer.
+and `journalctl --user -u vdirsyncer-calendar_personal` (likewise `calendar_usp`).
+Each pair has its own five-minute timer.
 
 `todomd session apply` syncs only `calendar_personal` through the `after_apply`
-hook, since the other accounts don't support VTODO; don't start another sync
+hook, since the USP account doesn't support VTODO; don't start another sync
 after it.
 
 ## Todos (todomd + `.ics`)
@@ -289,7 +288,7 @@ timer, which also retries failed accounts. To force an immediate personal sync:
 systemctl --user start mbsync-personal.service
 ```
 
-Use `mbsync-usp.service` or `mbsync-mgc.service` for the other accounts. Inspect
+Use `mbsync-usp.service` for the USP account. Inspect
 an account with `systemctl --user status` or `journalctl --user -u` followed by
 its service name. One account's failure doesn't block the others.
 
