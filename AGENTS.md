@@ -74,7 +74,7 @@ Update website from f6c09b0b to 70386bb7 (2 commits, docs-only):
 │   │       ├── default.nix #    NixOS module
 │   │       ├── hardware-configuration.nix
 │   │       └── secrets.yaml #   Host-specific secrets (optional)
-│   └── system-manager/    # Non-NixOS System Manager host configs
+│   └── common/            # Shared wireless configuration and secrets
 ├── modules/               # Custom NixOS & HM modules
 │   ├── nixos/
 │   └── home-manager/

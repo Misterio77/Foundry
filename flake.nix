@@ -28,14 +28,6 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    system-manager = {
-      url = "github:numtide/system-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    nix-system-graphics = {
-      url = "github:soupglasses/nix-system-graphics";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     impermanence = {
       url = "github:nix-community/impermanence";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -89,7 +81,6 @@
     self,
     nixpkgs,
     home-manager,
-    system-manager,
     systems,
     ...
   } @ inputs: let
@@ -118,7 +109,6 @@
   in {
     inherit lib;
     nixosModules = import ./modules/nixos;
-    systemManagerModules = import ./modules/system-manager;
     homeManagerModules = import ./modules/home-manager;
 
     overlays = import ./overlays {inherit inputs outputs;};
@@ -180,22 +170,13 @@
       };
     };
 
-    systemConfigs.electra = system-manager.lib.makeSystemConfig {
-      modules = [./hosts/ubuntu/electra];
-      overlays = builtins.attrValues outputs.overlays;
-      specialArgs = {
-        inherit inputs outputs;
-      };
-    };
-
     homeConfigurations = {};
 
     # Collect colorschemes from all hosts and configs
     colorschemes = let
       homeConfigs = lib.mapAttrs' (n: v: lib.nameValuePair (lib.last (lib.splitString "@" n)) v.config) outputs.homeConfigurations;
-      systemConfigs = lib.mapAttrs (_: v: v.config.home-manager.users.gabriel) outputs.systemConfigs;
       nixosConfigs = lib.mapAttrs (_: v: v.config.home-manager.users.gabriel) outputs.nixosConfigurations;
     in
-      lib.mapAttrs (_: v: v.colorscheme.rawColorscheme) (homeConfigs // systemConfigs // nixosConfigs);
+      lib.mapAttrs (_: v: v.colorscheme.rawColorscheme) (homeConfigs // nixosConfigs);
   };
 }

@@ -13,8 +13,7 @@ Looking for something simpler to start out with flakes? Try [my starter config r
 
 ```text
 hosts/nixos/    per-machine NixOS configurations (atlas, alcyone, ...)
-hosts/ubuntu/   system-manager configurations for Ubuntu machines
-hosts/common/   configuration shared between both
+hosts/common/   shared wireless configuration and secrets
 home/           home-manager configuration (feature-flagged)
 modules/        reusable nixos/ and home-manager/ modules
 overlays/, pkgs/ package overlays and custom packages (including wallpapers)
@@ -43,8 +42,7 @@ My NixOS machines use a single btrfs (encrypted on all except headless systems)
 partition, with subvolumes for `/nix`, a `/persist` directory (which I opt in
 using `impermanence`), swap file, and a root subvolume (cleared on every boot).
 
-On NixOS, Home Manager is integrated via `home-manager.users`. My Ubuntu work
-laptop uses system-manager and standalone Home Manager instead.
+On NixOS, Home Manager is integrated via `home-manager.users`.
 
 ## Secrets
 
