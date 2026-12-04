@@ -37,8 +37,8 @@ page=$(mktemp)
 curl -sSL --compressed -A 'agent-web-fetch/1.0 (+https://gsfontes.com)' \
   'https://old.reddit.com/r/linux/comments/example/' > "$page"
 
-# bs4 may not be installed; run this in a throwaway environment that provides
-# it (the host's context file names the mechanism).
+# If bs4 is missing on a Nix host, replace the next line with:
+# PAGE="$page" nix-shell -p 'python3.withPackages (ps: [ ps.beautifulsoup4 ])' --run 'python3 - "$PAGE"' <<'PY'
 python3 - "$page" <<'PY'
 import sys
 from bs4 import BeautifulSoup

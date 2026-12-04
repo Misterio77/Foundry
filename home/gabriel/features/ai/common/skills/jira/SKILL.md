@@ -5,7 +5,7 @@ description: Use go-jira to read Jira tickets, attached change-request forms, an
 
 # Jira
 
-- The `jira` binary (go-jira) must be on `PATH`; the host's context file says how it gets there.
+- Use `jira` (go-jira) from `PATH`. If it's missing on a Nix host, prefix commands with `nix shell nixpkgs#go-jira -c`, e.g. `nix shell nixpkgs#go-jira -c jira view PROJECT-123`. Run any Python script that calls `jira` inside that same environment. On hosts without Nix, use the host's installation instructions.
 - **go-jira** (`jira`) reads server, login, project, and credential source from `~/.jira.d/config.yml`, with directory-local `.jira.d` overrides.
 - Read tickets with `jira view <issue-key>`. Use `jira request '<path-or-url>'` for JSON; `--gjq '<query>'` filters output. Relative paths use the configured endpoint; full URLs also receive configured authentication, so use only trusted Jira/Atlassian endpoints.
 - Write with `jira request --method PUT '<path-or-url>' '<json>'`. Python can invoke it via `subprocess.run([...], capture_output=True, text=True, check=True)` and parse stdout with `json.loads`.

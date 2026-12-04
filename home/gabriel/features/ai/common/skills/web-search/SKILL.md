@@ -17,9 +17,10 @@ web-search --json "query"
 `--json` prints an array of `{title, url, snippet}` objects.
 Use `--help` for CLI usage.
 
-Authentication is handled by the CLI, which finds its own session token; fix
-credentials there rather than reading them into context. `--help` and the host's
-context file cover where the token lives.
+Authentication is handled by the CLI. `KAGI_SESSION_TOKEN_FILE` points to
+an alternate token file; `web-search --help` shows the default. On Foundry
+NixOS hosts, Home Manager sets the variable when the SOPS secret is configured.
+Do not read the token into context.
 
 Search snippets are previews, not full sources. Use the web-fetch skill to read
 relevant result pages before relying on their details.

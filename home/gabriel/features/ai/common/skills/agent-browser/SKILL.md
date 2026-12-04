@@ -7,10 +7,19 @@ description: Browser automation CLI for AI agents. Use when the user needs to in
 
 Fast browser automation CLI for AI agents. Chrome/Chromium via CDP with accessibility-tree snapshots and compact `@eN` element refs.
 
-`agent-browser` must be on `PATH` with a Chrome/Chromium it can drive: it
-auto-detects the installed browser or takes `--executable-path`, and the host's
-context file covers installing both. Prefer the sandboxed browser; only pass
-`--no-sandbox` if that file says the sandbox is unusable.
+Use `agent-browser` from `PATH` with an installed Chrome/Chromium. It can
+usually autodetect the browser; otherwise pass `--executable-path` with its
+path. Keep the browser sandbox enabled unless the host explicitly requires
+otherwise.
+
+If either tool is missing on a Nix host, run commands in an ephemeral shell:
+
+```bash
+nix shell nixpkgs#agent-browser nixpkgs#chromium -c agent-browser skills get core
+```
+
+Use the same `nix shell … -c` prefix for subsequent commands that need those
+tools. On hosts without Nix, use the host's installation instructions.
 
 ## Start here
 
@@ -27,7 +36,9 @@ The CLI serves skill content that always matches the installed version, so instr
 
 If CAPTCHA loops, launch Chromium directly and let the user solve it before
 attaching via CDP. Use an unused local debugging port and a disposable profile,
-never the user's normal profile.
+never the user's normal profile. Set `BROWSER` to the Chrome/Chromium binary
+before running this block. If Chromium is supplied by Nix, run the whole
+block inside that environment with `BROWSER=$(command -v chromium)`.
 
 ```bash
 profile=$(mktemp -d /tmp/agent-browser-manual.XXXXXX)
@@ -38,8 +49,8 @@ nohup env TMPDIR=/tmp "$BROWSER" --user-data-dir="$profile" \
 disown
 ```
 
-Set `BROWSER` to the Chrome/Chromium binary on this host. `TMPDIR=/tmp` avoids
-profile-socket failures when an ephemeral shell exits. Confirm startup with
+`TMPDIR=/tmp` avoids profile-socket failures when an ephemeral shell exits.
+Confirm startup with
 `curl -fsS http://127.0.0.1:9222/json/version`; inspect `$profile/browser.log`
 if it fails. After the user solves the CAPTCHA:
 
