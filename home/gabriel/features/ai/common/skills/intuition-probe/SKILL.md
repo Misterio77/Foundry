@@ -1,6 +1,6 @@
 ---
 name: intuition-probe
-description: Blind-test the intuitiveness of an API, CLI, config format, or UI by asking fresh isolated hax or Pi processes what interface they expect before inspecting the real artifact. Use for API/DX/UX intuition probes, expected affordances, and "make the API whatever the LLM guesses".
+description: Blind-test the intuitiveness of an API, CLI, config format, or UI by asking fresh isolated model processes what interface they expect before inspecting the real artifact. Use for API/DX/UX intuition probes, expected affordances, and "make the API whatever the LLM guesses".
 ---
 
 # Intuition probe
@@ -14,7 +14,7 @@ This is adapted from Jeremy Theocharis's [intuition-probe](https://gist.github.c
 - Ordering is the experiment: freeze the blind prompt, then inspect reality, then launch probes.
 - Never expose artifact paths, implementation details, exact identifiers, or the answer key to a probe.
 - One sample produces candidates only. Call something a priority only when at least two independent samples converge.
-- Launch each probe as a fresh `hax -p` or `pi -p` process with tools, project context, and session persistence disabled. Never resume a session or pass along the parent conversation.
+- Launch each probe as a fresh one-shot process of the active harness with tools, project context, and session persistence disabled. Never resume a session or pass along the parent conversation.
 - Never edit the artifact under test as part of this skill; report recommendations only.
 
 ## Procedure
@@ -23,14 +23,15 @@ This is adapted from Jeremy Theocharis's [intuition-probe](https://gist.github.c
 2. Rewrite the outcome without leaked method names, keys, flags, labels, paths, or implementation clues. Ask the user to confirm the sanitized goal.
 3. Read [references/blind-prompt.md](references/blind-prompt.md). Fill its placeholders in a temporary prompt file. A read-set is allowed verbatim; fetch URL content and inline it rather than giving the probe a URL. Freeze this file now.
 4. Only now inspect the real API signatures, schema/examples, CLI help/definitions, or UI routes/components. This is the answer key and stays in the orchestrator context.
-5. Launch N independent calls with the same frozen prompt, using the active harness. For each sample, capture stdout and stderr in separate temporary files and check the exit status. Allow a generous timeout. Use one of:
+5. Launch N independent calls with the same frozen prompt, using the active harness. For each sample, capture stdout and stderr in separate temporary files and check the exit status. Allow a generous timeout. With Pi:
 
    ```bash
-   hax --raw --no-session -p < /path/to/frozen-prompt.md
    pi --no-session --offline --no-tools --no-skills --no-prompt-templates --no-context-files --system-prompt 'Follow the user prompt exactly. Return only the requested JSON.' -p < /path/to/frozen-prompt.md
    ```
 
-   Use the configured model unless the user requests another; record the actual provider/model. Override with hax's `--provider` / `--model` / `--effort`, or Pi's `--model provider/id` / `--thinking`, when needed. Do not assume model IDs or settings transfer between harnesses.
+   Another harness works too, as long as it can run one-shot with tools, context, and session history off; check its `--help` rather than guessing flags.
+
+   Use the configured model unless the user requests another; record the actual provider/model. Override with the harness's model/thinking flags (`--model provider/id`, `--thinking` on Pi) when needed. Do not assume model IDs or settings transfer between harnesses.
 
    Read every result and validate it as a JSON object with a `decision_points` array (e.g. `jq -e 'type == "object" and (.decision_points | type == "array")'`). Preserve failed calls and invalid JSON as failed samples; do not quietly repair their design choices.
 

@@ -7,11 +7,13 @@ description: Browser automation CLI for AI agents. Use when the user needs to in
 
 Fast browser automation CLI for AI agents. Chrome/Chromium via CDP with accessibility-tree snapshots and compact `@eN` element refs.
 
-Use `nix-shell` to get it and chromium:
-
-```bash
-nix shell nixpkgs#agent-browser nixpkgs#chromium -c agent-browser
-```
+`agent-browser` must be on `PATH`, alongside a Chrome/Chromium it can drive —
+it auto-detects the installed browser, or takes `--executable-path`. If it
+isn't installed, resolve it with the host's package manager (`nix shell
+nixpkgs#agent-browser nixpkgs#chromium -c agent-browser` on NixOS, a global npm
+install, or a downloaded release elsewhere); the host's context file names the
+one in use. Prefer the sandboxed browser; only pass `--no-sandbox` if the host
+context explicitly says its sandbox is unusable.
 
 ## Start here
 
@@ -32,16 +34,17 @@ never the user's normal profile.
 
 ```bash
 profile=$(mktemp -d /tmp/agent-browser-manual.XXXXXX)
-nohup env TMPDIR=/tmp chromium --user-data-dir="$profile" \
+nohup env TMPDIR=/tmp "$BROWSER" --user-data-dir="$profile" \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
   --no-first-run --no-default-browser-check "https://example.com/login" \
-  >"$profile/chromium.log" 2>&1 </dev/null &
+  >"$profile/browser.log" 2>&1 </dev/null &
 disown
 ```
 
-`TMPDIR=/tmp` avoids profile-socket failures when an ephemeral shell exits.
-Confirm startup with `curl -fsS http://127.0.0.1:9222/json/version`; inspect
-`$profile/chromium.log` if it fails. After the user solves the CAPTCHA:
+Set `BROWSER` to the Chrome/Chromium binary on this host. `TMPDIR=/tmp` avoids
+profile-socket failures when an ephemeral shell exits. Confirm startup with
+`curl -fsS http://127.0.0.1:9222/json/version`; inspect `$profile/browser.log`
+if it fails. After the user solves the CAPTCHA:
 
 ```bash
 agent-browser --session manual-login --cdp 9222 --pin-tab snapshot -i
