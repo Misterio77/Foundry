@@ -7,13 +7,10 @@ description: Browser automation CLI for AI agents. Use when the user needs to in
 
 Fast browser automation CLI for AI agents. Chrome/Chromium via CDP with accessibility-tree snapshots and compact `@eN` element refs.
 
-`agent-browser` must be on `PATH`, alongside a Chrome/Chromium it can drive —
-it auto-detects the installed browser, or takes `--executable-path`. If it
-isn't installed, resolve it with the host's package manager (`nix shell
-nixpkgs#agent-browser nixpkgs#chromium -c agent-browser` on NixOS, a global npm
-install, or a downloaded release elsewhere); the host's context file names the
-one in use. Prefer the sandboxed browser; only pass `--no-sandbox` if the host
-context explicitly says its sandbox is unusable.
+`agent-browser` must be on `PATH` with a Chrome/Chromium it can drive: it
+auto-detects the installed browser or takes `--executable-path`, and the host's
+context file covers installing both. Prefer the sandboxed browser; only pass
+`--no-sandbox` if that file says the sandbox is unusable.
 
 ## Start here
 

@@ -37,9 +37,8 @@ page=$(mktemp)
 curl -sSL --compressed -A 'agent-web-fetch/1.0 (+https://gsfontes.com)' \
   'https://old.reddit.com/r/linux/comments/example/' > "$page"
 
-# beautifulsoup4 may not be installed; run this with a throwaway environment.
-# `uv run --with beautifulsoup4 python3 -` works anywhere uv is present; on
-# NixOS use the nix-shell skill's "Python with packages" pattern instead.
+# bs4 may not be installed; run this in a throwaway environment that provides
+# it (the host's context file names the mechanism).
 python3 - "$page" <<'PY'
 import sys
 from bs4 import BeautifulSoup

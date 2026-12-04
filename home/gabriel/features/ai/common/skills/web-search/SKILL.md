@@ -17,11 +17,9 @@ web-search --json "query"
 `--json` prints an array of `{title, url, snippet}` objects.
 Use `--help` for CLI usage.
 
-Authentication is handled by the CLI. It reads its session token from
-`$KAGI_SESSION_TOKEN_FILE` when set, otherwise a per-user secret store —
-`$XDG_CONFIG_HOME/pi-secrets/kagi_session_token` (i.e.
-`~/.config/pi-secrets/kagi_session_token`) is the usual location, and the host's
-context file names the exact path. Do not read the token into context.
+Authentication is handled by the CLI, which finds its own session token; fix
+credentials there rather than reading them into context. `--help` and the host's
+context file cover where the token lives.
 
 Search snippets are previews, not full sources. Use the web-fetch skill to read
 relevant result pages before relying on their details.
