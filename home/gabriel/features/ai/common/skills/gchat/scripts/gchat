@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""gchat - drive Google Chat through agent-browser.
+
+Read, search, and send messages in the signed-in Google Chat account.
+
+The browser is a persistent Chrome profile at ~/.agent-browser/profiles/gchat.
+It carries the Google session cookies *and* device trust; the `--restore`
+mechanism cannot replace it because it drops the rotating
+__Secure-*-PSIDTS cookies and Google then treats the session as stale.
+
+Two launch flags are mandatory and non-negotiable:
+
+  --args --disable-blink-features=AutomationControlled
+      Removes navigator.webdriver. Without it Google answers the login with
+      "This browser or app may not be secure" and rejects the flow.
+  --user-agent <desktop Chrome UA>
+      Headless Chrome advertises "HeadlessChrome/<ver>", which Google also
+      rejects. The UA below is only needed headless but is harmless headed.
+
+If the session ever expires, run `gchat login` and sign in by hand in the
+headed window. Nothing here handles credentials.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+SESSION = "gchat"
+PROFILE = os.path.expanduser("~/.agent-browser/profiles/gchat")
+CHAT_HOME = "https://chat.google.com/app/home"
+UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+)
+
+# Launch flags are only meaningful when agent-browser starts Chrome. Passing the
+# identical set on every call keeps the running browser from being relaunched.
+LAUNCH = [
+    "--args", "--disable-blink-features=AutomationControlled",
+    "--user-agent", UA,
+]
+BASE = ["--session", SESSION, "--profile", PROFILE]
+
+
+class GchatError(RuntimeError):
+    pass
+
+
+def _clean(text: str) -> str:
+    """Strip agent-browser's stderr-ish status chatter from stdout."""
+    out = []
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("[agent-browser]"):
+            continue
+        if s.startswith("✓") or s.startswith("✗") or s.startswith("⚠"):
+            continue
+        out.append(line)
+    return "\n".join(out).strip()
+
+
+def ab(*args: str, timeout: int = 120, check: bool = True) -> str:
+    cmd = ["agent-browser", *BASE, *LAUNCH, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    out = _clean(proc.stdout)
+    err = _clean(proc.stderr)
+    if check and proc.returncode != 0:
+        raise GchatError(f"agent-browser {' '.join(args)} failed:\n{err or out}")
+    return out
+
+
+def js(expr: str, timeout: int = 60) -> object:
+    """Run JS in the page and decode the result.
+
+    agent-browser prints the evaluated value JSON-encoded, so a string result
+    comes back as a quoted JSON string and needs a second decode.
+    """
+    raw = ab("eval", expr, timeout=timeout)
+    if not raw:
+        return None
+    try:
+        val = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+    if isinstance(val, str):
+        try:
+            return json.loads(val)
+        except json.JSONDecodeError:
+            return val
+    return val
+
+
+def current_url() -> str:
+    raw = ab("get", "url", check=False).strip()
+    if not raw:
+        return ""
+    for line in reversed(raw.splitlines()):
+        s = line.strip()
+        if s.startswith("http"):
+            return s
+    return raw.splitlines()[-1].strip()
+
+
+def _signed_in() -> bool:
+    url = current_url()
+    return "chat.google.com" in url and "accounts.google.com" not in url
+
+
+def ensure(*, headed: bool = False, url: str = CHAT_HOME) -> None:
+    """Make sure the browser is running and signed in."""
+    info = ab("session", "info", "--json", check=False)
+    active = '"active":true' in info.replace(" ", "")
+    if not active:
+        args = ["open", url]
+        if headed:
+            args.insert(0, "--headed")
+        ab(*args)
+        time.sleep(3)
+
+    if not _signed_in():
+        url_now = current_url()
+        if "accounts.google.com" in url_now:
+            raise GchatError(
+                "Google session expired. Run `gchat login` and sign in by hand."
+            )
+        ab("open", url)
+        time.sleep(3)
+        if not _signed_in():
+            raise GchatError(f"not signed in (at {current_url()})")
+
+
+# --- DOM extraction ---------------------------------------------------------
+#
+# Google Chat ships obfuscated class names, so the extractors anchor on stable
+# attributes (data-message-render-source, data-message-id, contenteditable) and
+# walk the tree from there rather than hardcoding hashed class names.
+
+EXTRACT_MESSAGES = r"""
+(() => {
+  const hdrs = [...document.querySelectorAll('[data-message-render-source]')];
+  const rows = hdrs.map(hdr => {
+    // The header node holds only author + timestamp; the body is a sibling
+    // inside an ancestor that owns the whole message. Climb until the subtree
+    // is meaningfully larger than the header itself.
+    let box = hdr;
+    const baseLen = hdr.textContent.trim().length;
+    for (let i = 0; i < 4 && box.parentElement; i++) {
+      box = box.parentElement;
+      if (box.textContent.trim().length > baseLen * 1.5) break;
+    }
+    const author = hdr.querySelector('[data-message-id]')?.textContent.trim() || null;
+    const id = hdr.querySelector('[data-message-id]')?.getAttribute('data-message-id') || null;
+    const time = [...hdr.querySelectorAll('span')]
+      .map(s => s.textContent.trim())
+      .find(t => /^\d{1,2}:\d{2}$/.test(t)) || null;
+    const clone = box.cloneNode(true);
+    clone.querySelectorAll('[data-message-render-source]').forEach(n => n.remove());
+    let body = clone.textContent.trim().replace(/\s+/g, ' ')
+      // A quoted reply is rendered as an inline quote block; collapse it to a
+      // marker so the actual reply stays readable.
+      .replace(/Início da citação direta.*?Fim da citação direta[^.]*?original/g, '[citando] ')
+      .replace(/Fim da citação direta[^.]*?original/g, ' ')
+      .replace(/Início da citação direta.*$/g, '[citando…]')
+      // Read receipts and reaction widgets trail the body; drop from there on.
+      .replace(/Mensagem visualizada por.*$/g, '')
+      .replace(/Adicionar reação.*$/g, '')
+      .replace(/\s*\d{1,2}:\d{2}\s*,?\s*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return {id, author, time, body};
+  });
+  return JSON.stringify({url: location.href, count: rows.length, messages: rows});
+})()
+"""
+
+EXTRACT_SEARCH = r"""
+(() => {
+  const clean = s => s
+    .replace(/Início da citação direta/g, '')
+    .replace(/Fim da citação direta[^,]*,?/g, '')
+    .replace(/Mostrar mais/g, '')
+    .replace(/Mostrar menos/g, '')
+    .replace(/Enviada? por/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rows = [...document.querySelectorAll('.GwNj8')]
+    .filter(e => e.getBoundingClientRect().height > 10);
+  const out = rows.map(e => {
+    const t = clean(e.textContent);
+    // "Space Espaço, 14:06, author: snippet" where the timestamp is absolute
+    // (14:06, 2 de set.) or relative (23 min, Ontem, há 2 horas).
+    const TS = String.raw`(?:\d{1,2}:\d{2}|Ontem|Agora|há\s+\w+|\d+\s*(?:min|minuto|minutos|hora|horas|dia|dias|semana|semanas|mês|meses|ano|anos)|\w{3}\.\s*\d+[^,]*|\d+ de \w+[^,]*)`;
+    const m = t.match(new RegExp('^(.*?),\\s*(' + TS + '),\\s*(.*)$'));
+    let snippet = (m ? m[3] : t).replace(/,\s*(?:\d{1,2}:\d{2}|h\u00e1\s+\w+|\d+\s*(?:min|hora[s]?))\s*,?\s*$/, '').trim();
+    return {
+      text: t,
+      space: m ? m[1]
+        .replace(/\s*(Espaço|Conversa da reunião)\s*/g, ' ')
+        .replace(/\bEditada\b,?/g, '')
+        .replace(/\s+/g, ' ')
+        .trim() : null,
+      when: m ? m[2].trim() : null,
+      snippet,
+    };
+  });
+  return JSON.stringify({url: location.href, count: out.length, results: out});
+})()
+"""
+
+EXTRACT_CONVERSATIONS = r"""
+(() => {
+  // List items carry id="space/<id>/<suffix>" (or "dm/...") and a
+  // data-group-id. Those are stable; the class names are hashed.
+  const items = [...document.querySelectorAll('[role=listitem]')]
+    .map(e => {
+      const raw = e.id || '';
+      const gid = e.getAttribute('data-group-id') || '';
+      const kind = raw.split('/')[0] || gid.split('/')[0] || null;
+      const spaceId = raw.split('/')[1] || gid.split('/')[1] || null;
+      // The visible name is a <bdi> leaf; aria-labels on the item are only
+      // "Abrir em um pop-up" / "Opções" chrome.
+      const bdi = e.querySelector('bdi');
+      let name = (bdi ? bdi.textContent : e.textContent)
+        .trim().replace(/\s+/g, ' ')
+        .replace(/^(Não lidas|Não lido)\s+/i, '')
+        .replace(/\d+\s*(notificação|mensagem|mensagens)\s*/gi, ' ')
+        .replace(/\s*(Abrir em um pop-up|Opções|Conversa da reunião).*$/i, '')
+        .replace(/\s*\d{1,2}:\d{2}\s*$/, '')
+        .trim();
+      return {
+        name,
+        kind,
+        space_id: spaceId,
+        href: spaceId ? `https://chat.google.com/app/chat/${spaceId}` : null,
+        unread: /Não lid[ao]s/.test((e.textContent || '').slice(0, 40)),
+      };
+    })
+    .filter(x => x.name && x.space_id);
+  return JSON.stringify({count: items.length, conversations: items});
+})()
+"""
+
+
+# --- commands ---------------------------------------------------------------
+
+
+def cmd_login(args: argparse.Namespace) -> int:
+    """Open a headed window for manual sign-in."""
+    ab("--headed", "open",
+       "https://accounts.google.com/ServiceLogin"
+       "?service=dynamite&continue=https%3A%2F%2Fchat.google.com%2Fapp%2Fhome")
+    print("Sign in in the window that just opened.")
+    print("When you land on chat.google.com, the session is saved to:")
+    print(f"  {PROFILE}")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    info = ab("session", "info", "--json", check=False)
+    active = '"active":true' in info.replace(" ", "")
+    print(f"session:  {SESSION}")
+    print(f"profile:  {PROFILE}  ({'present' if os.path.isdir(PROFILE) else 'MISSING'})")
+    print(f"running:  {active}")
+    if active:
+        print(f"url:      {current_url()}")
+        print(f"signed in: {_signed_in()}")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    ensure()
+    data = js(EXTRACT_CONVERSATIONS)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return 0
+    convs = data.get("conversations", [])
+    for c in convs:
+        mark = "*" if c.get("unread") else " "
+        print(f"{mark} {c['name']}")
+    print(f"\n{len(convs)} conversations", file=sys.stderr)
+    return 0
+
+
+def _resolve(conversation: str) -> str:
+    """Turn a conversation name or URL into a chat URL."""
+    if conversation.startswith("http"):
+        return conversation
+    if "/app/chat/" in conversation or "/app/room/" in conversation:
+        return "https://chat.google.com" + conversation
+    ensure()
+    data = js(EXTRACT_CONVERSATIONS)
+    convs = data.get("conversations", [])
+    needle = conversation.lower()
+    hits = [c for c in convs if needle in c["name"].lower()]
+    if not hits:
+        raise GchatError(f"no conversation matching {conversation!r} in the sidebar")
+    if len(hits) > 1:
+        exact = [c for c in hits if c["name"].lower() == needle]
+        if len(exact) == 1:
+            hits = exact
+        else:
+            listing = "\n".join(f"  {c['name']}" for c in hits[:10])
+            raise GchatError(f"{conversation!r} is ambiguous:\n{listing}")
+    href = hits[0].get("href")
+    if not href:
+        raise GchatError(f"conversation {hits[0]['name']!r} has no link yet")
+    return href
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    ensure()
+    # Direct URL is far more reliable than driving the search box: the visible
+    # input is a disabled twin of the real one and the a11y tree lies about it.
+    from urllib.parse import quote
+    url = f"https://chat.google.com/app/search?q={quote(args.query)}&cmembership=1"
+    ab("open", url)
+    time.sleep(3)
+    data = js(EXTRACT_SEARCH)
+    results = data.get("results", [])
+    if args.limit:
+        results = results[: args.limit]
+    if args.json:
+        print(json.dumps({"query": args.query, "count": len(results),
+                          "results": results}, indent=2, ensure_ascii=False))
+        return 0
+    if not results:
+        print("no results", file=sys.stderr)
+        return 1
+    for r in results:
+        print(f"--- {r['space']}  ({r['when']})")
+        print(f"    {r['snippet']}")
+    print(f"\n{len(results)} results", file=sys.stderr)
+    return 0
+
+
+def cmd_read(args: argparse.Namespace) -> int:
+    url = _resolve(args.conversation)
+    ensure(url=url)
+    ab("open", url)
+    time.sleep(3)
+    data = js(EXTRACT_MESSAGES)
+    msgs = data.get("messages", [])
+    if args.last:
+        msgs = msgs[-args.last:]
+    if args.json:
+        print(json.dumps({"url": data.get("url"), "count": len(msgs),
+                          "messages": msgs}, indent=2, ensure_ascii=False))
+        return 0
+    for m in msgs:
+        who = m.get("author") or "?"
+        when = m.get("time") or ""
+        body = (m.get("body") or "").strip()
+        print(f"[{when}] {who}: {body}")
+    print(f"\n{len(msgs)} messages", file=sys.stderr)
+    return 0
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    url = _resolve(args.conversation)
+    ensure(url=url)
+    ab("open", url)
+    time.sleep(3)
+
+    composer = "[contenteditable='true']"
+    ready = js(f"(() => JSON.stringify(!!document.querySelector({json.dumps(composer)})))()")
+    if not ready:
+        raise GchatError("could not find the message composer on this page")
+
+    if not args.yes:
+        print("DRY RUN - nothing sent. Re-run with --yes to actually send.")
+        print(f"  to:   {url}")
+        print(f"  text: {args.message}")
+        return 0
+
+    ab("fill", composer, args.message)
+    time.sleep(0.5)
+    typed = js(
+        "(() => JSON.stringify(document.querySelector(\"[contenteditable='true']\").textContent))()"
+    )
+    if not typed or args.message.strip()[:20] not in (typed or ""):
+        raise GchatError(f"text did not land in the composer (got: {typed!r})")
+    ab("press", "Enter")
+    time.sleep(2)
+    print("sent")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="gchat", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sp = sub.add_parser("login", help="open a headed window for manual sign-in")
+    sp.set_defaults(func=cmd_login)
+
+    sp = sub.add_parser("status", help="show session/profile/sign-in state")
+    sp.set_defaults(func=cmd_status)
+
+    sp = sub.add_parser("list", help="list conversations from the sidebar")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_list)
+
+    sp = sub.add_parser("search", help="search all of Chat")
+    sp.add_argument("query")
+    sp.add_argument("-n", "--limit", type=int, default=0, help="max results")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_search)
+
+    sp = sub.add_parser("read", help="read a conversation")
+    sp.add_argument("conversation", help="name, chat ID, or URL")
+    sp.add_argument("-n", "--last", type=int, default=0, help="only the last N")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_read)
+
+    sp = sub.add_parser("send", help="send a message (needs --yes)")
+    sp.add_argument("conversation")
+    sp.add_argument("message")
+    sp.add_argument("--yes", action="store_true", help="actually send")
+    sp.set_defaults(func=cmd_send)
+
+    args = p.parse_args(argv)
+    try:
+        return args.func(args)
+    except GchatError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except subprocess.TimeoutExpired:
+        print("error: agent-browser timed out", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

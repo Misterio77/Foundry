@@ -1,0 +1,10 @@
+{
+  "name": "foundry-pi-skills",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Exposes Foundry's shared Pi skills to Pi as a git package, so machines without Nix can consume them directly.",
+  "keywords": ["pi-package"],
+  "pi": {
+    "skills": ["./home/gabriel/features/ai/common/skills"]
+  }
+}
