@@ -84,6 +84,10 @@ in {
           };
       });
 
+    # https://github.com/jj-vcs/jj/pull/9068
+    jujutsu = assert prev.jujutsu.version == "0.46.0";
+      addPatches prev.jujutsu [./jujutsu-ignore-lfs-snapshots.patch];
+
     khal = addPatches prev.khal [./khal-cache-parsed-events.patch];
 
     # Maildir flag removal must replace aerc's cached flags, not OR into them.

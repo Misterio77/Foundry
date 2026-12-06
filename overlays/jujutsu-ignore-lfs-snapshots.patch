@@ -1,0 +1,1254 @@
+Backport https://github.com/jj-vcs/jj/pull/9068 at 0d5fca956272
+
+Use the gix attributes re-export and futures I/O in jj 0.46.0.
+--- a/cli/src/command_error.rs
++++ b/cli/src/command_error.rs
+@@ -390,7 +390,13 @@
+ 
+ impl From<SnapshotError> for CommandError {
+     fn from(err: SnapshotError) -> Self {
+-        internal_error_with_message("Failed to snapshot the working copy", err)
++        match err {
++            #[cfg(feature = "git")]
++            SnapshotError::GitAttributesError(err) => {
++                user_error_with_message("Failed to process .gitattributes.", err)
++            }
++            err => internal_error_with_message("Failed to snapshot the working copy", err),
++        }
+     }
+ }
+ 
+--- a/cli/src/commands/file/edit.rs
++++ b/cli/src/commands/file/edit.rs
+@@ -121,6 +121,7 @@
+         eol_conversion_mode: EolConversionMode::None,
+         exec_change_setting: ExecChangeSetting::Auto,
+         fsmonitor_settings: FsmonitorSettings::None,
++        ignore_filters: Default::default(),
+     };
+     let mut tree_state = TreeState::init(
+         repo.store().clone(),
+--- a/cli/src/commands/run.rs
++++ b/cli/src/commands/run.rs
+@@ -119,6 +119,7 @@
+         eol_conversion_mode: EolConversionMode::None,
+         exec_change_setting: ExecChangeSetting::Auto,
+         fsmonitor_settings: FsmonitorSettings::None,
++        ignore_filters: Default::default(),
+     }
+ }
+ 
+--- a/cli/src/config/misc.toml
++++ b/cli/src/config/misc.toml
+@@ -26,6 +26,7 @@
+ 
+ [git]
+ colocate = true
++ignore-filters = ["lfs"]
+ object-hash = "sha1"
+ private-commits = "none()"
+ sign-on-push = false
+--- a/cli/src/config-schema.json
++++ b/cli/src/config-schema.json
+@@ -560,6 +560,14 @@
+                     "description": "Path to the git executable",
+                     "default": "git"
+                 },
++                "ignore-filters": {
++                    "type": "array",
++                    "items": {
++                        "type": "string"
++                    },
++                    "description": "Names of `.gitattributes` filter attributes whose matching files should be excluded from snapshots",
++                    "default": ["lfs"]
++                },
+                 "colocate": {
+                     "type": "boolean",
+                     "description": "Whether to colocate the working copy with the git repository",
+--- a/cli/src/merge_tools/diff_working_copies.rs
++++ b/cli/src/merge_tools/diff_working_copies.rs
+@@ -170,6 +170,7 @@
+             eol_conversion_mode: EolConversionMode::None,
+             exec_change_setting: ExecChangeSetting::Auto,
+             fsmonitor_settings: FsmonitorSettings::None,
++            ignore_filters: Default::default(),
+         };
+         let mut state = TreeState::init(store.clone(), wc_path, state_dir, &tree_state_settings)?;
+         state.set_sparse_patterns(changed_files.clone())?;
+--- a/cli/tests/test_git_colocated.rs
++++ b/cli/tests/test_git_colocated.rs
+@@ -108,6 +108,36 @@
+ }
+ 
+ #[test]
++fn test_git_colocated_ignores_lfs_payloads() {
++    let test_env = TestEnvironment::default();
++    test_env
++        .run_jj_in(".", ["git", "init", "--colocate", "repo"])
++        .success();
++    let work_dir = test_env.work_dir("repo");
++    let pointer = concat!(
++        "version https://git-lfs.github.com/spec/v1\n",
++        "oid sha256:239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5\n",
++        "size 7\n",
++    );
++    work_dir.write_file(".gitattributes", "*.bin filter=lfs\n");
++    work_dir.write_file("tracked.bin", pointer);
++    work_dir
++        .run_jj(["--config=git.ignore-filters=[]", "new"])
++        .success();
++
++    work_dir.write_file("tracked.bin", "payload");
++    work_dir.write_file("untracked.bin", "payload");
++    work_dir.write_file("notes.txt", "notes\n");
++    let output = work_dir.run_jj(["diff", "--summary"]).success();
++    insta::assert_snapshot!(output.stdout, @"
++    A notes.txt
++    [EOF]
++    ");
++    let output = work_dir.run_jj(["file", "show", "tracked.bin"]).success();
++    assert_eq!(output.stdout.raw(), pointer);
++}
++
++#[test]
+ fn test_git_colocated_intent_to_add() -> TestResult {
+     let test_env = TestEnvironment::default();
+     test_env
+--- a/lib/src/gitattributes.rs
++++ b/lib/src/gitattributes.rs
+@@ -0,0 +1,889 @@
++// Copyright 2025 The Jujutsu Authors
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++// https://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#![expect(missing_docs)]
++
++use std::collections::HashMap;
++use std::collections::HashSet;
++use std::fs::File;
++use std::io::ErrorKind;
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::sync::Mutex;
++
++use futures::AsyncRead;
++use futures::AsyncReadExt as _;
++use futures::io::AllowStdIo;
++use gix::attrs::Search;
++use gix::attrs::State;
++use gix::attrs::glob::pattern::Case;
++use gix::attrs::search::MetadataCollection;
++use gix::attrs::search::Outcome;
++use tokio::sync::OnceCell;
++
++use crate::backend::MergedTreeValueExt as _;
++use crate::backend::TreeValue;
++use crate::merge::SameChange;
++use crate::merged_tree::MergedTree;
++use crate::repo_path::RepoPath;
++use crate::repo_path::RepoPathBuf;
++use crate::repo_path::RepoPathComponent;
++
++/// Git Attributes instance
++///
++/// This struct handles accessing .gitattributes files
++/// and maintains a cache to prevent loading the same file twice.
++///
++/// It's lazy loaded so .gitattributes files are only accessed
++/// if you search for attributes for a given path.
++pub(crate) struct GitAttributes {
++    disk_file_loader: Arc<dyn FileLoader>,
++    store_file_loader: Arc<dyn FileLoader>,
++    node_cache: Mutex<HashMap<RepoPathBuf, Arc<GitAttributesNode>>>,
++}
++
++#[async_trait::async_trait]
++pub(crate) trait FileLoader: Send + Sync {
++    /// Loads a file in a given `path`
++    ///
++    /// Returns Some(..) if the file was found and None if not
++    async fn load(
++        &self,
++        path: &RepoPath,
++    ) -> Result<Option<Box<dyn AsyncRead + Send + Unpin>>, GitAttributesError>;
++}
++
++pub(crate) struct TreeFileLoader {
++    tree: MergedTree,
++}
++impl TreeFileLoader {
++    pub fn new(tree: MergedTree) -> Self {
++        Self { tree }
++    }
++}
++
++#[async_trait::async_trait]
++impl FileLoader for TreeFileLoader {
++    async fn load(
++        &self,
++        path: &RepoPath,
++    ) -> Result<Option<Box<dyn AsyncRead + Send + Unpin>>, GitAttributesError> {
++        let merged_tree_value =
++            self.tree
++                .path_value(path)
++                .await
++                .map_err(|err| GitAttributesError {
++                    message: "Could not retrieve the value from path".to_string(),
++                    source: err.into(),
++                })?;
++        let maybe_file_merge = merged_tree_value.to_file_merge();
++        // try to resolve the file
++        let id = match maybe_file_merge
++            .as_ref()
++            .and_then(|files| files.resolve_trivial(SameChange::Accept))
++        {
++            Some(Some(id)) => id,
++            Some(None) => return Ok(None),
++            None => {
++                // conflict path
++                let Some(id) = merged_tree_value.iter().find_map(|tree_value| {
++                    let Some(TreeValue::File { id, .. }) = tree_value else {
++                        return None;
++                    };
++                    Some(id)
++                }) else {
++                    return Ok(None);
++                };
++                id
++            }
++        };
++
++        let result =
++            self.tree
++                .store()
++                .read_file(path, id)
++                .await
++                .map_err(|err| GitAttributesError {
++                    message: "Could not retrieve the value from path".to_string(),
++                    source: err.into(),
++                })?;
++        Ok(Some(Box::new(result)))
++    }
++}
++
++pub(crate) struct DiskFileLoader {
++    repo_root: PathBuf,
++}
++
++impl DiskFileLoader {
++    pub fn new(repo_root: PathBuf) -> Self {
++        Self { repo_root }
++    }
++}
++
++#[async_trait::async_trait]
++impl FileLoader for DiskFileLoader {
++    async fn load(
++        &self,
++        path: &RepoPath,
++    ) -> Result<Option<Box<dyn AsyncRead + Send + Unpin>>, GitAttributesError> {
++        let path = path
++            .to_fs_path(&self.repo_root)
++            .map_err(|err| GitAttributesError {
++                message: "Could not convert path into fs path".to_string(),
++                source: err.into(),
++            })?;
++
++        // we use symlink_metadata to not follow symlinks to follow Git's behavior.
++        let metadata = match path.symlink_metadata() {
++            Ok(metadata) => metadata,
++            Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
++                return Ok(None);
++            }
++            Err(err) => {
++                return Err(GitAttributesError {
++                    message: format!("Failed to obtain the file metadata of {}", path.display()),
++                    source: err.into(),
++                });
++            }
++        };
++        if !metadata.is_file() {
++            return Ok(None);
++        }
++
++        let file = match File::open(&path) {
++            Ok(file) => file,
++            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
++            Err(err) => {
++                return Err(GitAttributesError {
++                    message: format!("Failed to open the file at {}", path.display()),
++                    source: err.into(),
++                });
++            }
++        };
++        Ok(Some(Box::new(AllowStdIo::new(file))))
++    }
++}
++
++struct SearchAndCollection {
++    search: Search,
++    collection: MetadataCollection,
++}
++
++struct GitAttributesNode {
++    disk_first: OnceCell<Arc<SearchAndCollection>>,
++    store_first: OnceCell<Arc<SearchAndCollection>>,
++    disk_file_loader: Arc<dyn FileLoader>,
++    store_file_loader: Arc<dyn FileLoader>,
++    parent: Option<Arc<Self>>,
++    path: RepoPathBuf,
++}
++
++impl GitAttributesNode {
++    async fn get_disk_first(&self) -> Result<Arc<SearchAndCollection>, GitAttributesError> {
++        self.primary_then_secondary(SearchPriority::Disk).await
++    }
++    async fn get_store_first(&self) -> Result<Arc<SearchAndCollection>, GitAttributesError> {
++        self.primary_then_secondary(SearchPriority::Store).await
++    }
++
++    fn store(&self, priority: SearchPriority) -> &OnceCell<Arc<SearchAndCollection>> {
++        match priority {
++            SearchPriority::Store => &self.store_first,
++            SearchPriority::Disk => &self.disk_first,
++        }
++    }
++
++    fn primary_loader(&self, priority: SearchPriority) -> &Arc<dyn FileLoader> {
++        match priority {
++            SearchPriority::Store => &self.store_file_loader,
++            SearchPriority::Disk => &self.disk_file_loader,
++        }
++    }
++
++    fn secondary_loader(&self, priority: SearchPriority) -> &Arc<dyn FileLoader> {
++        match priority {
++            SearchPriority::Store => &self.disk_file_loader,
++            SearchPriority::Disk => &self.store_file_loader,
++        }
++    }
++
++    async fn primary_then_secondary(
++        &self,
++        priority: SearchPriority,
++    ) -> Result<Arc<SearchAndCollection>, GitAttributesError> {
++        self.store(priority)
++            .get_or_try_init(async || {
++                let parent_metadata = match &self.parent {
++                    // we use pin because this is a recursive call
++                    Some(parent) => Box::pin(parent.primary_then_secondary(priority)).await?,
++                    None => {
++                        let mut search = Search::default();
++                        let mut collection = MetadataCollection::default();
++                        // initialize search
++                        search.add_patterns_buffer(
++                            b"[attr]binary -diff -merge -text",
++                            "[builtin]".into(),
++                            None,
++                            &mut collection,
++                            true, /* allow macros */
++                        );
++                        Arc::new(SearchAndCollection { search, collection })
++                    }
++                };
++                let git_attributes_path =
++                    self.path
++                        .join(RepoPathComponent::new(".gitattributes").map_err(|err| {
++                            GitAttributesError {
++                                message: "Could not join path with .gitattributes".to_string(),
++                                source: err.into(),
++                            }
++                        })?);
++                let mut async_reader = match self
++                    .primary_loader(priority)
++                    .load(&git_attributes_path)
++                    .await?
++                {
++                    Some(reader) => reader,
++                    None => {
++                        // fallback to the secondary loader
++                        match self
++                            .secondary_loader(priority)
++                            .load(&git_attributes_path)
++                            .await?
++                        {
++                            Some(reader) => reader,
++                            None => return Ok(parent_metadata),
++                        }
++                    }
++                };
++                let mut bytes = Vec::new();
++                async_reader
++                    .read_to_end(&mut bytes)
++                    .await
++                    .map_err(|err| GitAttributesError {
++                        source: err.into(),
++                        message: "Could not read .gitattributes file".into(),
++                    })?;
++                let mut search = parent_metadata.search.clone();
++                let mut collection = parent_metadata.collection.clone();
++
++                search.add_patterns_buffer(
++                    &bytes,
++                    git_attributes_path
++                        .to_fs_path(&PathBuf::new())
++                        .map_err(|err| GitAttributesError {
++                            message: "Could not convert gitattributes path into PathBuf"
++                                .to_string(),
++                            source: err.into(),
++                        })?,
++                    Some(&PathBuf::new()),
++                    &mut collection,
++                    // Macros can only be defined in top-level gitattributes:
++                    // https://git-scm.com/docs/gitattributes#_defining_macro_attributes
++                    self.parent.is_none(), /* allow macros */
++                );
++
++                Ok(Arc::new(SearchAndCollection { search, collection }))
++            })
++            .await
++            .cloned()
++    }
++}
++
++#[derive(Clone, Copy)]
++pub(crate) enum SearchPriority {
++    Store,
++    Disk,
++}
++
++impl GitAttributes {
++    /// Creates a new instance by receiving a Store File Loader, a Disk File
++    /// Loader and a list of filters to be ignored.
++    pub fn new(
++        store_file_loader: impl FileLoader + 'static,
++        disk_file_loader: impl FileLoader + 'static,
++    ) -> Self {
++        Self {
++            store_file_loader: Arc::new(store_file_loader),
++            disk_file_loader: Arc::new(disk_file_loader),
++            node_cache: Default::default(),
++        }
++    }
++
++    pub(crate) async fn search(
++        &self,
++        path: &RepoPath,
++        attribute_names: impl AsRef<[&str]>,
++        priority: SearchPriority,
++    ) -> Result<HashMap<String, State>, GitAttributesError> {
++        let attributes = self.get_git_attributes_node(path);
++        let store = match priority {
++            SearchPriority::Store => attributes.get_store_first().await?,
++            SearchPriority::Disk => attributes.get_disk_first().await?,
++        };
++        let SearchAndCollection { search, collection } = &*store;
++
++        let mut out = Outcome::default();
++        out.initialize_with_selection(
++            collection,
++            // From<&str> is implemented for KStringRef
++            attribute_names.as_ref().iter().copied(),
++        );
++        search.pattern_matching_relative_path(
++            path.as_internal_file_string().into(),
++            Case::Sensitive,
++            None,
++            &mut out,
++        );
++
++        let mut map = out
++            .iter_selected()
++            .map(|attr| {
++                let val = attr.assignment.to_owned();
++                (val.name.as_str().to_string(), val.state)
++            })
++            .collect::<HashMap<String, State>>();
++
++        // go over attributes and mark as unspecified if not set
++        for attribute_name in attribute_names.as_ref() {
++            map.entry(attribute_name.to_string())
++                .or_insert(State::Unspecified);
++        }
++
++        Ok(map)
++    }
++
++    fn get_git_attributes_node(&self, path: &RepoPath) -> Arc<GitAttributesNode> {
++        let path = path.parent().unwrap_or(RepoPath::root());
++        let mut val = self.node_cache.lock().expect("Not be poisoned");
++        self.inner(&mut val, path)
++    }
++
++    fn inner(
++        &self,
++        map: &mut HashMap<RepoPathBuf, Arc<GitAttributesNode>>,
++        path: &RepoPath,
++    ) -> Arc<GitAttributesNode> {
++        if let Some(node) = map.get(path) {
++            return node.clone();
++        }
++        let parent = path.parent().map(|parent| self.inner(map, parent));
++        let new_node = Arc::new(GitAttributesNode {
++            disk_first: OnceCell::new(),
++            store_first: OnceCell::new(),
++            disk_file_loader: self.disk_file_loader.clone(),
++            store_file_loader: self.store_file_loader.clone(),
++            parent,
++            path: path.to_owned(),
++        });
++        map.insert(path.to_owned(), new_node.clone());
++        new_node
++    }
++}
++
++impl GitAttributes {
++    /// Returns whether the given `path` has a `filter` attribute in
++    /// .gitattributes whose value is contained in `ignore_filters`.
++    pub(crate) async fn try_filter_matches(
++        &self,
++        path: &RepoPath,
++        ignore_filters: &HashSet<String>,
++        priority: SearchPriority,
++    ) -> Result<bool, GitAttributesError> {
++        let result = self.search(path, ["filter"], priority).await?;
++        let Some(State::Value(value)) = result.get("filter") else {
++            return Ok(false);
++        };
++        let value = value.as_ref().as_bstr();
++        Ok(ignore_filters.iter().any(|state| value == state.as_str()))
++    }
++
++    #[cfg(test)]
++    async fn filter_matches(
++        &self,
++        path: &RepoPath,
++        ignore_filters: &HashSet<String>,
++        priority: SearchPriority,
++    ) -> bool {
++        self.try_filter_matches(path, ignore_filters, priority)
++            .await
++            .unwrap_or(false)
++    }
++}
++
++/// Errors for GitAttributes
++#[derive(Debug, thiserror::Error)]
++#[error("{message}")]
++pub struct GitAttributesError {
++    message: String,
++    #[source]
++    source: Box<dyn std::error::Error + Send + Sync>,
++}
++
++#[cfg(test)]
++mod tests {
++
++    use futures::io::Cursor;
++    use gix::attrs::state::Value;
++    use indoc::indoc;
++    use pollster::FutureExt as _;
++
++    use super::*;
++
++    type TestStore = HashMap<RepoPathBuf, Result<String, String>>;
++
++    #[async_trait::async_trait]
++    impl FileLoader for TestStore {
++        async fn load(
++            &self,
++            path: &RepoPath,
++        ) -> Result<Option<Box<dyn AsyncRead + Send + Unpin>>, GitAttributesError> {
++            let Some(mocked_result) = self.get(path) else {
++                return Ok(None);
++            };
++            let data = mocked_result.clone();
++            match data {
++                Ok(data) => Ok(Some(Box::new(Cursor::new(Vec::from(data))))),
++                Err(message) => Err(GitAttributesError {
++                    message: message.clone(),
++                    source: message.into(),
++                }),
++            }
++        }
++    }
++
++    fn repo_path(path: &str) -> &RepoPath {
++        RepoPath::from_internal_string(path).unwrap()
++    }
++
++    fn create_git_attributes(files: &[(&'static str, &'static str)]) -> GitAttributes {
++        let data: TestStore = files
++            .iter()
++            .map(|(key, value)| (repo_path(key).to_owned(), Ok(value.to_string())))
++            .collect();
++
++        GitAttributes::new(HashMap::new(), data)
++    }
++
++    fn assert_search_output(
++        git_attributes: &GitAttributes,
++        file: &str,
++        attribute: &str,
++        expected: State,
++    ) {
++        assert_search_output_with_priority(
++            git_attributes,
++            file,
++            attribute,
++            expected,
++            SearchPriority::Disk,
++        );
++    }
++
++    fn assert_search_output_with_priority(
++        git_attributes: &GitAttributes,
++        file: &str,
++        attribute: &str,
++        expected: State,
++        search: SearchPriority,
++    ) {
++        let map = git_attributes
++            .search(repo_path(file), &[attribute], search)
++            .block_on()
++            .unwrap();
++        assert_eq!(map.len(), 1);
++        assert_eq!(*map.get(attribute).unwrap(), expected);
++    }
++
++    fn assert_attribute_output(
++        git_attributes_content: &'static str,
++        file: &str,
++        attribute: &str,
++        expected: State,
++    ) {
++        let git_attributes = create_git_attributes(&[(".gitattributes", git_attributes_content)]);
++        assert_search_output(&git_attributes, file, attribute, expected);
++    }
++
++    #[test]
++    fn test_search_state_set() {
++        assert_attribute_output("abc foo", "abc", "foo", State::Set);
++    }
++
++    #[test]
++    fn test_search_state_eol_lf() {
++        assert_attribute_output("foo eol=lf", "foo", "eol", State::Value(Value::from("lf")));
++    }
++
++    #[test]
++    fn test_search_unset() {
++        assert_attribute_output("foo -text", "foo", "text", State::Unset);
++    }
++
++    #[test]
++    fn test_search_unspecified() {
++        assert_attribute_output("foo !text", "foo", "text", State::Unspecified);
++    }
++
++    #[test]
++    fn test_search_unspecified_no_pattern() {
++        assert_attribute_output("foo elo=lf", "bar", "text", State::Unspecified);
++        assert_attribute_output("foo elo=lf", "bar", "elo", State::Unspecified);
++    }
++
++    #[test]
++    fn test_path_and_pattern_matching() {
++        // Using https://git-scm.com/docs/gitattributes#_examples as example
++        // It's not 1:1 because we don't support $GIT_DIR/info/.gitattributes
++        // that would override in-tree settings.
++        let git_attributes = create_git_attributes(&[
++            (".gitattributes", "abc	foo bar baz"),
++            (
++                "t/.gitattributes",
++                indoc! {"
++                    ab*	merge=filfre
++                    abc	-foo -bar
++                    *.c	frotz
++                "},
++            ),
++        ]);
++
++        assert_search_output(&git_attributes, "t/abc", "foo", State::Unset);
++        assert_search_output(&git_attributes, "t/abc", "bar", State::Unset);
++        assert_search_output(&git_attributes, "t/abc", "baz", State::Set);
++        assert_search_output(
++            &git_attributes,
++            "t/abc",
++            "merge",
++            State::Value(Value::from("filfre")),
++        );
++        assert_search_output(&git_attributes, "t/abc", "frotz", State::Unspecified);
++    }
++
++    #[test]
++    fn test_glob_matching() {
++        assert_attribute_output("*.txt text", "bar.txt", "text", State::Set);
++        assert_attribute_output("foo/ text", "foo/bar.txt", "text", State::Unspecified);
++        assert_attribute_output("**/bar.rs text", "baz/bar.rs", "text", State::Set);
++    }
++
++    #[test]
++    fn test_case_sensitive_attr() {
++        assert_attribute_output(
++            indoc! {"
++                foo text
++                FOO -text
++            "},
++            "foo",
++            "text",
++            State::Set,
++        );
++        assert_attribute_output(
++            indoc! {"
++                foo text
++                FOO -text
++            "},
++            "FOO",
++            "text",
++            State::Unset,
++        );
++    }
++
++    #[test]
++    fn test_subdirectory_override() {
++        let git_attributes = create_git_attributes(&[
++            (".gitattributes", "abc	!baz"),
++            ("t/.gitattributes", "abc baz"),
++        ]);
++        assert_search_output(&git_attributes, "t/abc", "baz", State::Set);
++    }
++
++    #[test]
++    fn test_subdirectory_root_match() {
++        assert_attribute_output("baz/foo text", "baz/foo", "text", State::Set);
++    }
++
++    #[test]
++    fn test_directory_shouldnt_match() {
++        assert_attribute_output("foo text", "foo/bar.txt", "text", State::Unspecified);
++    }
++
++    #[test]
++    fn test_subdirectory_attribute() {
++        let git_attributes = create_git_attributes(&[("foo/.gitattributes", "bar.txt text")]);
++        assert_search_output(&git_attributes, "foo/bar.txt", "text", State::Set);
++    }
++
++    #[test]
++    fn test_macro_definition() {
++        let git_attributes = create_git_attributes(&[
++            (
++                ".gitattributes",
++                indoc! {"
++                    [attr]base_macro a
++                    [attr]override_macro b
++                "},
++            ),
++            (
++                "foo1/.gitattributes",
++                indoc! {"
++                    # this macro definition shouldn't take effect.
++                    [attr]override_macro c
++                    # this macro definition shouldn't take effect.
++                    [attr]new_macro e
++                    bar base_macro override_macro new_macro 
++                "},
++            ),
++            (
++                "foo2/.gitattributes",
++                indoc! {"
++                    # this macro definition shouldn't take effect.
++                    [attr]override_macro d
++                    # this macro definition shouldn't take effect.
++                    [attr]new_macro e
++                    bar base_macro override_macro new_macro
++                "},
++            ),
++        ]);
++        assert_search_output(&git_attributes, "foo1/bar", "a", State::Set);
++        assert_search_output(&git_attributes, "foo1/bar", "b", State::Set);
++        assert_search_output(&git_attributes, "foo1/bar", "c", State::Unspecified);
++        assert_search_output(&git_attributes, "foo1/bar", "d", State::Unspecified);
++        assert_search_output(&git_attributes, "foo1/bar", "e", State::Unspecified);
++        assert_search_output(&git_attributes, "foo1/bar", "new_macro", State::Set);
++
++        assert_search_output(&git_attributes, "foo2/bar", "a", State::Set);
++        assert_search_output(&git_attributes, "foo2/bar", "b", State::Set);
++        assert_search_output(&git_attributes, "foo2/bar", "c", State::Unspecified);
++        assert_search_output(&git_attributes, "foo2/bar", "d", State::Unspecified);
++        assert_search_output(&git_attributes, "foo2/bar", "e", State::Unspecified);
++        assert_search_output(&git_attributes, "foo2/bar", "new_macro", State::Set);
++    }
++
++    #[test]
++    fn test_search_priority_and_fallback() {
++        let disk = TestStore::from([(
++            repo_path("foo/.gitattributes").to_owned(),
++            Ok("*.txt text".to_string()),
++        )]);
++
++        let store = TestStore::from([(
++            repo_path("bar/.gitattributes").to_owned(),
++            Ok("*.txt text".to_string()),
++        )]);
++
++        let git_attributes = GitAttributes::new(store, disk);
++        assert_search_output_with_priority(
++            &git_attributes,
++            "foo/bar.txt",
++            "text",
++            State::Set,
++            SearchPriority::Disk,
++        );
++        assert_search_output_with_priority(
++            &git_attributes,
++            "foo/bar.txt",
++            "text",
++            State::Set,
++            SearchPriority::Store,
++        );
++        assert_search_output_with_priority(
++            &git_attributes,
++            "bar/bar.txt",
++            "text",
++            State::Set,
++            SearchPriority::Store,
++        );
++        assert_search_output_with_priority(
++            &git_attributes,
++            "bar/bar.txt",
++            "text",
++            State::Set,
++            SearchPriority::Disk,
++        );
++    }
++
++    #[test]
++    fn test_file_loader_io_error() {
++        let store: TestStore = TestStore::from([(
++            repo_path(".gitattributes").to_owned(),
++            Err("There was an IO error".to_string()),
++        )]);
++
++        let git_attributes = GitAttributes::new(store, HashMap::new());
++        let result = &git_attributes
++            .search(repo_path("foo/bar.txt"), &["text"], SearchPriority::Disk)
++            .block_on();
++        assert!(result.is_err());
++        assert_eq!(
++            &result.as_ref().unwrap_err().message,
++            "There was an IO error",
++        );
++    }
++
++    fn matches(input: &str, path: &str) -> bool {
++        let data = TestStore::from([(
++            RepoPathBuf::from_internal_string(".gitattributes").unwrap(),
++            Ok(input.to_string()),
++        )]);
++        let attributes = GitAttributes::new(HashMap::new(), data);
++
++        attributes
++            .filter_matches(
++                repo_path(path),
++                &HashSet::from(["lfs".to_string()]),
++                SearchPriority::Disk,
++            )
++            .block_on()
++    }
++
++    #[test]
++    fn test_gitattributes_empty_file() {
++        assert!(!matches("", "foo"));
++    }
++
++    #[test]
++    fn test_gitattributes_simple_match() {
++        assert!(matches("*.bin filter=lfs\n", "file.bin"));
++        assert!(!matches("*.bin filter=lfs\n", "file.txt"));
++        assert!(!matches("*.bin filter=other\n", "file.bin"));
++        assert!(!matches("*.bin filter=other\n", "path/to/file.bin"));
++    }
++
++    #[test]
++    fn test_gitattributes_directory_match() {
++        // patterns that match a directory do not recursively match paths inside that
++        // directory (so using the trailing-slash path/ syntax is pointless in
++        // an attributes file; use path/** instead)
++        // https://git-scm.com/docs/gitattributes#_description
++        assert!(!matches("dir/ filter=lfs\n", "dir/file.txt"));
++        assert!(!matches("dir/ filter=lfs\n", "other/file.txt"));
++        assert!(!matches("dir/ filter=lfs\n", "dir"));
++    }
++
++    #[test]
++    fn test_gitattributes_path_match() {
++        assert!(matches("path/to/file.bin filter=lfs\n", "path/to/file.bin"));
++        assert!(!matches("path/to/file.bin filter=lfs\n", "path/file.bin"));
++    }
++
++    #[test]
++    fn test_gitattributes_wildcard_match() {
++        assert!(matches("*.bin filter=lfs\n", "file.bin"));
++        assert!(matches("file.* filter=lfs\n", "file.bin"));
++        assert!(matches("**/file.bin filter=lfs\n", "path/to/file.bin"));
++    }
++
++    #[test]
++    fn test_gitattributes_multiple_attributes() {
++        let input = "*.bin filter=lfs diff=binary\n";
++        assert!(matches(input, "file.bin"));
++        assert!(!matches("*.bin diff=binary\n", "file.bin")); // Only testing filter=lfs
++    }
++
++    #[test]
++    fn test_gitattributes_chained_files() {
++        let data = TestStore::from([
++            (
++                repo_path(".gitattributes").to_owned(),
++                Ok("*.bin filter=lfs\n".to_string()),
++            ),
++            (
++                repo_path("subdir/.gitattributes").to_owned(),
++                Ok("*.txt filter=text\n".to_string()),
++            ),
++        ]);
++        let attributes = GitAttributes::new(HashMap::new(), data);
++
++        let filters = &HashSet::from(["lfs".to_string(), "text".to_string()]);
++        assert!(
++            attributes
++                .filter_matches(repo_path("file.bin"), filters, SearchPriority::Disk)
++                .block_on()
++        );
++        assert!(
++            attributes
++                .filter_matches(repo_path("subdir/file.txt"), filters, SearchPriority::Disk)
++                .block_on()
++        );
++        assert!(
++            !attributes
++                .filter_matches(repo_path("file.txt"), filters, SearchPriority::Disk)
++                .block_on()
++        ); // Not in subdir
++    }
++
++    #[test]
++    fn test_gitattributes_negated_pattern() {
++        let input = "*.bin filter=lfs\n!important.bin filter=lfs\n";
++        assert!(matches(input, "file.bin"));
++        // negative patterns are forbidden
++        // https://git-scm.com/docs/gitattributes#_description
++        assert!(matches(input, "important.bin"));
++    }
++
++    #[test]
++    fn test_gitattributes_multiple_filters() {
++        let data = TestStore::from([
++            (
++                repo_path(".gitattributes").to_owned(),
++                Ok(indoc! {"
++                    *.bin filter=lfs
++                    *.secret filter=git-crypt
++                    *.txt filter=other
++                "}
++                .to_string()),
++            ),
++            (
++                repo_path("subdir/.gitattributes").to_owned(),
++                Ok("*.txt filter=text\n".to_string()),
++            ),
++        ]);
++
++        // Create a GitAttributesFile with both "lfs" and "git-crypt" as ignore filters
++        let attributes = GitAttributes::new(HashMap::new(), data);
++
++        let filters = &HashSet::from(["lfs".to_string(), "git-crypt".to_string()]);
++
++        // Test with lfs filter
++        assert!(
++            attributes
++                .filter_matches(repo_path("file.bin"), filters, SearchPriority::Disk)
++                .block_on()
++        );
++        // Test with git-crypt filter
++        assert!(
++            attributes
++                .filter_matches(
++                    repo_path("credentials.secret"),
++                    filters,
++                    SearchPriority::Disk
++                )
++                .block_on()
++        );
++        // Not In the filter
++        assert!(
++            !attributes
++                .filter_matches(repo_path("file.bin2"), filters, SearchPriority::Disk)
++                .block_on()
++        );
++        // Test that other filters don't match
++        assert!(
++            !attributes
++                .filter_matches(repo_path("file.txt"), filters, SearchPriority::Disk)
++                .block_on()
++        );
++    }
++}
+--- a/lib/src/git.rs
++++ b/lib/src/git.rs
+@@ -43,6 +43,7 @@
+ use crate::backend::TreeValue;
+ use crate::commit::Commit;
+ use crate::config::ConfigGetError;
++use crate::config::ConfigGetResultExt as _;
+ use crate::file_util::IoResultExt as _;
+ use crate::file_util::PathError;
+ use crate::file_util::is_empty_dir;
+@@ -112,6 +113,7 @@
+     pub executable_path: PathBuf,
+     pub record_synthetic_predecessors: bool,
+     pub write_change_id_header: bool,
++    pub ignore_filters: Vec<String>,
+ }
+ 
+ impl GitSettings {
+@@ -122,6 +124,10 @@
+             record_synthetic_predecessors: settings
+                 .get_bool("git.record-synthetic-predecessors")?,
+             write_change_id_header: settings.get("git.write-change-id-header")?,
++            ignore_filters: settings
++                .get("git.ignore-filters")
++                .optional()?
++                .unwrap_or_else(|| vec!["lfs".to_string()]),
+         })
+     }
+ 
+--- a/lib/src/lib.rs
++++ b/lib/src/lib.rs
+@@ -55,6 +55,8 @@
+ pub mod git_backend;
+ #[cfg(feature = "git")]
+ mod git_subprocess;
++#[cfg(feature = "git")]
++pub mod gitattributes;
+ pub mod gitignore;
+ pub mod gpg_signing;
+ pub use jj_core::graph;
+--- a/lib/src/local_working_copy.rs
++++ b/lib/src/local_working_copy.rs
+@@ -93,6 +93,16 @@
+ use crate::fsmonitor::WatchmanConfig;
+ #[cfg(feature = "watchman")]
+ use crate::fsmonitor::watchman;
++#[cfg(feature = "git")]
++use crate::git::GitSettings;
++#[cfg(feature = "git")]
++use crate::gitattributes::DiskFileLoader;
++#[cfg(feature = "git")]
++use crate::gitattributes::GitAttributes;
++#[cfg(feature = "git")]
++use crate::gitattributes::SearchPriority;
++#[cfg(feature = "git")]
++use crate::gitattributes::TreeFileLoader;
+ use crate::gitignore::GitIgnoreFile;
+ use crate::lock::FileLock;
+ use crate::matchers::DifferenceMatcher;
+@@ -977,6 +987,10 @@
+     pub exec_change_setting: ExecChangeSetting,
+     /// The fsmonitor (e.g. Watchman) to use, if any.
+     pub fsmonitor_settings: FsmonitorSettings,
++
++    /// Names of .gitattributes filters whose matching files should be ignored
++    /// in the working copy.
++    pub ignore_filters: HashSet<String>,
+ }
+ 
+ impl TreeStateSettings {
+@@ -987,6 +1001,19 @@
+             eol_conversion_mode: EolConversionMode::try_from_settings(user_settings)?,
+             exec_change_setting: user_settings.get("working-copy.exec-bit-change")?,
+             fsmonitor_settings: FsmonitorSettings::from_settings(user_settings)?,
++            ignore_filters: {
++                #[cfg(feature = "git")]
++                {
++                    GitSettings::from_settings(user_settings)?
++                        .ignore_filters
++                        .into_iter()
++                        .collect()
++                }
++                #[cfg(not(feature = "git"))]
++                {
++                    HashSet::new()
++                }
++            },
+         })
+     }
+ }
+@@ -1011,6 +1038,9 @@
+     exec_policy: ExecChangePolicy,
+     fsmonitor_settings: FsmonitorSettings,
+     target_eol_strategy: TargetEolStrategy,
++
++    #[cfg(feature = "git")]
++    ignore_filters: HashSet<String>,
+ }
+ 
+ #[derive(Debug, Error)]
+@@ -1084,6 +1114,9 @@
+             eol_conversion_mode,
+             exec_change_setting,
+             fsmonitor_settings,
++            #[cfg(feature = "git")]
++            ignore_filters,
++            ..
+         }: &TreeStateSettings,
+     ) -> Self {
+         let exec_policy = ExecChangePolicy::new(*exec_change_setting, &state_path);
+@@ -1101,6 +1134,8 @@
+             exec_policy,
+             fsmonitor_settings: fsmonitor_settings.clone(),
+             target_eol_strategy: TargetEolStrategy::new(*eol_conversion_mode),
++            #[cfg(feature = "git")]
++            ignore_filters: ignore_filters.clone(),
+         }
+     }
+ 
+@@ -1355,6 +1390,13 @@
+                 error: OnceLock::new(),
+                 progress: *progress,
+                 max_new_file_size: *max_new_file_size,
++                #[cfg(feature = "git")]
++                git_attributes: (!self.ignore_filters.is_empty()).then(|| {
++                    GitAttributes::new(
++                        TreeFileLoader::new(self.tree.clone()),
++                        DiskFileLoader::new(self.working_copy_path.clone()),
++                    )
++                }),
+             };
+             let directory_to_visit = DirectoryToVisit {
+                 dir: RepoPathBuf::root(),
+@@ -1544,9 +1586,22 @@
+     error: OnceLock<SnapshotError>,
+     progress: Option<&'a SnapshotProgress<'a>>,
+     max_new_file_size: u64,
++
++    #[cfg(feature = "git")]
++    git_attributes: Option<GitAttributes>,
+ }
+ 
+ impl FileSnapshotter<'_> {
++    async fn is_filtered(&self, _path: &RepoPath) -> Result<bool, SnapshotError> {
++        #[cfg(feature = "git")]
++        if let Some(attributes) = &self.git_attributes {
++            return Ok(attributes
++                .try_filter_matches(_path, &self.tree_state.ignore_filters, SearchPriority::Disk)
++                .await?);
++        }
++        Ok(false)
++    }
++
+     fn spawn_ok<'scope, F>(&'scope self, scope: &rayon::Scope<'scope>, body: F)
+     where
+         F: FnOnce(&rayon::Scope<'scope>) -> Result<(), SnapshotError> + Send + 'scope,
+@@ -1616,8 +1671,7 @@
+             })
+             .collect::<Result<_, _>>()?;
+         let present_entries = PresentDirEntries { dirs, files };
+-        self.emit_deleted_files(&dir, file_states, &present_entries);
+-        Ok(())
++        self.emit_deleted_files(&dir, file_states, &present_entries)
+     }
+ 
+     /// Loads the ignore file named `file_name` and returns its contents if it
+@@ -1785,7 +1839,10 @@
+             if let Some(progress) = self.progress {
+                 progress(&path);
+             }
+-            if maybe_current_file_state.is_none()
++            if self.is_filtered(&path).await? {
++                // Keep the committed pointer instead of snapshotting the payload.
++                Ok(Some((PresentDirEntryKind::File, name_string)))
++            } else if maybe_current_file_state.is_none()
+                 && (git_ignore.matches_file(&path) && !self.force_tracking_matcher.matches(&path))
+             {
+                 // If it wasn't already tracked and it matches
+@@ -1842,7 +1899,7 @@
+             if current_file_state.file_type == FileType::GitSubmodule {
+                 continue;
+             }
+-            if !self.matcher.matches(tracked_path) {
++            if !self.matcher.matches(tracked_path) || self.is_filtered(tracked_path).await? {
+                 continue;
+             }
+             let disk_path = tracked_path.to_fs_path(&self.tree_state.working_copy_path)?;
+@@ -1906,7 +1963,7 @@
+         dir: &RepoPath,
+         file_states: FileStates<'_>,
+         present_entries: &PresentDirEntries,
+-    ) {
++    ) -> Result<(), SnapshotError> {
+         let file_state_chunks = file_states.iter().chunk_by(|(path, _state)| {
+             // Extract <name> from <dir>, <dir>/<name>, or <dir>/<name>/**.
+             // (file_states may contain <dir> file on file->dir transition.)
+@@ -1919,7 +1976,7 @@
+                 None => (PresentDirEntryKind::File, tail),
+             }
+         });
+-        file_state_chunks
++        let missing_files = file_state_chunks
+             .into_iter()
+             .filter(|&((kind, name), _)| match kind {
+                 PresentDirEntryKind::Dir => !present_entries.dirs.contains(name),
+@@ -1928,9 +1985,15 @@
+             .flat_map(|(_, chunk)| chunk)
+             // Whether or not the entry exists, submodule should be ignored
+             .filter(|(_, state)| state.file_type != FileType::GitSubmodule)
+-            .filter(|(path, _)| self.matcher.matches(path))
+-            .try_for_each(|(path, _)| self.deleted_files_tx.send(path.to_owned()))
+-            .ok();
++            .filter(|(path, _)| self.matcher.matches(path));
++        for (path, _) in missing_files {
++            if !self.is_filtered(path).block_on()?
++                && self.deleted_files_tx.send(path.to_owned()).is_err()
++            {
++                break;
++            }
++        }
++        Ok(())
+     }
+ 
+     async fn get_updated_tree_value(
+--- a/lib/src/working_copy.rs
++++ b/lib/src/working_copy.rs
+@@ -28,6 +28,8 @@
+ 
+ use crate::backend::BackendError;
+ use crate::commit::Commit;
++#[cfg(feature = "git")]
++use crate::gitattributes::GitAttributesError;
+ use crate::gitignore::GitIgnoreError;
+ use crate::gitignore::GitIgnoreFile;
+ use crate::matchers::Matcher;
+@@ -186,6 +188,10 @@
+     /// Checking path with ignore patterns failed.
+     #[error(transparent)]
+     GitIgnoreError(#[from] GitIgnoreError),
++    /// Checking path with gitattributes patterns failed.
++    #[cfg(feature = "git")]
++    #[error(transparent)]
++    GitAttributesError(#[from] GitAttributesError),
+     /// Failed to load the working copy state.
+     #[error(transparent)]
+     WorkingCopyStateError(#[from] WorkingCopyStateError),
