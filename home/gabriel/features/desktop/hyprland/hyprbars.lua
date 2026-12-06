@@ -30,13 +30,16 @@ for _, button in ipairs({
 end
 
 hl.window_rule({ match = { float = true, pin = true }, ["hyprbars:no_bar"] = true })
+
+-- Hyprland 0.57.2 clears the SSH color override when the title changes but skips focus-only rules.
+local any_title = "(?s).*"
 hl.window_rule({
-  match = { focus = false },
+  match = { title = any_title, focus = false },
   ["hyprbars:bar_color"] = c.surface .. "dd",
   ["hyprbars:title_color"] = c.primary,
 })
 hl.window_rule({
-  match = { focus = true },
+  match = { title = any_title, focus = true },
   ["hyprbars:bar_color"] = c.primary .. "ee",
   ["hyprbars:title_color"] = c.on_primary,
 })
