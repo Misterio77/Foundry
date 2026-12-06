@@ -6,29 +6,35 @@
   pkgs,
   ...
 }: let
-  nixosConfigs = builtins.attrNames outputs.nixosConfigurations;
-  homeConfigs = map (n: lib.last (lib.splitString "@" n)) (builtins.attrNames outputs.homeConfigurations);
-  configNames = lib.remove osConfig.networking.hostName (lib.unique (homeConfigs ++ nixosConfigs));
-
-  trustedHosts = lib.flatten (["m7.rs"]
-    ++ (map (host: [
-        host
-        "${host}.m7.rs"
-        "${host}.ts.m7.rs"
-      ])
-      configNames));
+  inherit (osConfig.networking) hostName;
+  configNames = lib.remove hostName (lib.unique (
+    (map (n: lib.last (lib.splitString "@" n)) (builtins.attrNames outputs.homeConfigurations))
+    ++ builtins.attrNames outputs.nixosConfigurations
+  ));
+  forwardedHome = host: ".ssh/gnupg-from-${host}";
+  forwardedSocket = host: ".ssh/gpg-from-${host}.sock";
 in {
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
     settings = {
-      net = {
-        header = "Host ${lib.concatStringsSep " " trustedHosts}";
+      git = {
+        header = "Match host m7.rs user git";
         ForwardAgent = true;
+      };
+      net = {
+        header = let
+          trustedHosts = ["m7.rs"] ++ lib.concatMap (host: [host "${host}.m7.rs" "${host}.ts.m7.rs"]) configNames;
+        in "Match host ${lib.concatStringsSep "," trustedHosts} user ${config.home.username}";
+        ForwardAgent = true;
+        SetEnv = {
+          GNUPGHOME = "${config.home.homeDirectory}/${forwardedHome hostName}";
+          WAYLAND_DISPLAY = "wayland-waypipe";
+        };
         RemoteForward = [
           {
-            bind.address = ''/%d/.gnupg-sockets/S.gpg-agent'';
-            host.address = ''/%d/.gnupg-sockets/S.gpg-agent.extra'';
+            bind.address = "/%d/${forwardedSocket hostName}";
+            host.address = "/%d/.gnupg-sockets/S.gpg-agent.extra";
           }
           {
             bind.address = ''/%d/.waypipe/server.sock'';
@@ -37,7 +43,6 @@ in {
         ];
         ForwardX11 = true;
         ForwardX11Trusted = true;
-        SetEnv.WAYLAND_DISPLAY = "wayland-waypipe";
         StreamLocalBindUnlink = "yes";
         # Keep connections to the fleet warm after first use: speeds up
         # subsequent ssh, and lets the tmux picker enumerate a box's sessions
@@ -79,8 +84,30 @@ in {
       };
       Service = {
         Type = "oneshot";
-        ExecStart = "${pkgs.coreutils}/bin/ln -Tfs /run/user/%U/gnupg %h/.gnupg-sockets";
-        ExecStop = "${pkgs.coreutils}/bin/rm $HOME/.gnupg-sockets";
+        ExecStart = let
+          gpgBin = "${config.programs.gpg.package}/bin";
+          gpgConf = pkgs.writeText "forwarded-gpg.conf" ''
+            no-autostart
+            trust-model tofu+pgp
+          '';
+        in
+          pkgs.writeShellScript "link-gnupg-sockets" ''
+            set -eu
+            umask 077
+            ln -sfnT "$XDG_RUNTIME_DIR/gnupg" "$HOME/.gnupg-sockets"
+            ${lib.concatMapStringsSep "\n" (host: ''
+                export GNUPGHOME="$HOME/${forwardedHome host}"
+                install -d -m 0700 "$GNUPGHOME"
+                ln -sfnT ${gpgConf} "$GNUPGHOME/gpg.conf"
+                ${gpgBin}/gpgconf --create-socketdir
+                socket=$(${gpgBin}/gpgconf --list-dirs agent-socket)
+                # sshd can bind the stable path even before the user manager starts.
+                ln -sfnT "$HOME/${forwardedSocket host}" "$socket"
+                ${gpgBin}/gpg --batch --no-autostart --quiet --import ${../../pgp.asc}
+              '')
+              configNames}
+          '';
+        ExecStop = "${pkgs.coreutils}/bin/rm -f %h/.gnupg-sockets";
         RemainAfterExit = true;
       };
       Install.WantedBy = ["default.target"];

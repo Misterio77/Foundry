@@ -40,7 +40,7 @@ in {
 
   home.packages = [gpgAgentProxy] ++ lib.optional config.gtk.enable pkgs.gcr_3;
 
-  systemd.user.sockets = {
+  systemd.user.sockets = lib.mkIf config.gtk.enable {
     gpg-agent.Socket.ListenStream = lib.mkForce agentSocketReal;
     gpg-agent-ssh.Socket.ListenStream = lib.mkForce agentSshSocketReal;
     gpg-agent-extra.Socket.ListenStream = lib.mkForce agentExtraSocketReal;

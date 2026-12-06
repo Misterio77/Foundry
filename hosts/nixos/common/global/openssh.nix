@@ -24,8 +24,7 @@ in {
       StreamLocalBindUnlink = "yes";
       # Allow forwarding ports to everywhere
       GatewayPorts = "clientspecified";
-      # Let WAYLAND_DISPLAY be forwarded
-      AcceptEnv = ["WAYLAND_DISPLAY"];
+      AcceptEnv = ["GNUPGHOME" "WAYLAND_DISPLAY"];
       X11Forwarding = true;
     };
 
