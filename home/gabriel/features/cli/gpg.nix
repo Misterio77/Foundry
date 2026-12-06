@@ -38,6 +38,9 @@ in {
       else pkgs.pinentry-tty;
   };
 
+  # Leave SSH's GNUPGHOME intact; GnuPG already defaults to ~/.gnupg locally.
+  home.sessionVariables.GNUPGHOME = lib.mkForce null;
+
   home.packages = [gpgAgentProxy] ++ lib.optional config.gtk.enable pkgs.gcr_3;
 
   systemd.user.sockets = lib.mkIf config.gtk.enable {
