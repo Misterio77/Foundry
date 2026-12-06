@@ -15,6 +15,12 @@
     '';
   };
 
+  updateStartupTty = pkgs.writeShellScript "gpg-update-startup-tty" ''
+    # SSH agent requests don't carry a TTY; only update the local agent's pinentry.
+    [[ -t 0 && "''${GNUPGHOME:-${config.programs.gpg.homedir}}" == ${lib.escapeShellArg config.programs.gpg.homedir} ]] || exit 0
+    ${config.programs.gpg.package}/bin/gpg-connect-agent --no-autostart --quiet updatestartuptty /bye >/dev/null || true
+  '';
+
   proxySocketDir = "%t/gnupg";
   agentSocket = "${proxySocketDir}/S.gpg-agent";
   agentSocketReal = "${agentSocket}.real";
@@ -26,6 +32,10 @@ in {
   services.gpg-agent = {
     enable = true;
     enableSshSupport = true;
+    enableBashIntegration = false;
+    enableFishIntegration = false;
+    enableNushellIntegration = false;
+    enableZshIntegration = false;
     sshKeys = ["149F16412997785363112F3DBD713BC91D51B831"];
     enableExtraSocket = true;
     extraConfig = ''
@@ -105,6 +115,23 @@ in {
         systemctl --user start gpg-agent-proxy.service gpg-agent-ssh-proxy.service gpg-agent.socket gpg-agent-ssh.socket 2>/dev/null || true
       '';
   in {
+    bash.initExtra = lib.mkIf config.home.shell.enableBashIntegration ''
+      export GPG_TTY="$(tty)"
+      ${updateStartupTty}
+    '';
+    fish.interactiveShellInit = lib.mkIf config.home.shell.enableFishIntegration ''
+      set -gx GPG_TTY (tty)
+      ${updateStartupTty}
+    '';
+    nushell.extraConfig = lib.mkIf config.home.shell.enableNushellIntegration ''
+      $env.GPG_TTY = (tty)
+      ${updateStartupTty}
+    '';
+    zsh.initContent = lib.mkIf config.home.shell.enableZshIntegration ''
+      export GPG_TTY=$TTY
+      ${updateStartupTty}
+    '';
+
     # Start gpg-agent if it's not running or tunneled in
     # SSH does not start it automatically, so this is needed to avoid having to use a gpg command at startup
     # https://www.gnupg.org/faq/whats-new-in-2.1.html#autostart
