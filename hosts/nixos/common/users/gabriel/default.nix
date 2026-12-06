@@ -82,5 +82,5 @@ in {
 
   systemd.services.home-manager-gabriel.serviceConfig.ExecStart = lib.mkForce activateHomeForTime;
 
-  security.pam.services.swaylock = {};
+  security.pam.services.hyprlock = {};
 }

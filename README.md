@@ -59,7 +59,7 @@ signing, as well as for SSH'ing around.
 
 Most relevant user apps daily drivers:
 
-- hyprland + kanshi + hypridle + swaylock-effects
+- hyprland + kanshi + hypridle + hyprlock
 - waybar
 - helix
 - fish

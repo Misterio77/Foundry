@@ -35,7 +35,7 @@
       grimblast = lib.getExe pkgs.grimblast;
       pactl = lib.getExe' pkgs.pulseaudio "pactl";
       renameWorkspace = toString renameWorkspace;
-      swaylock = lib.getExe' config.programs.swaylock.package "swaylock";
+      hyprlock = lib.getExe config.programs.hyprlock.package;
       wofi =
         if config.programs.wofi.enable
         then lib.getExe config.programs.wofi.package
@@ -70,7 +70,7 @@ in {
   imports = [
     ../common
     ../common/wayland-wm
-    ./swaylock.nix
+    ./hyprlock.nix
     ./hypridle.nix
     ./hyprpaper.nix
   ];

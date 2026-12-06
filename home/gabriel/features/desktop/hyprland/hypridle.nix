@@ -1,20 +1,17 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }: {
   services.hypridle = {
     enable = true;
     settings = let
       dpms = action: "hyprctl eval 'require(\"dpms_guard\").${action}()'";
-      isLocked = "pgrep -x swaylock";
-      lockWarning = 120;
-      lockGrace = 5;
-      notify = lib.getExe' pkgs.libnotify "notify-send";
+      isLocked = "pgrep -x hyprlock";
+      hyprlock = lib.getExe config.programs.hyprlock.package;
     in {
       general = {
-        lock_cmd = "if ! ${isLocked}; then ${lib.getExe' config.programs.swaylock.package "swaylock"}; fi";
+        lock_cmd = "if ! ${isLocked}; then ${hyprlock}; fi";
         before_sleep_cmd = "loginctl lock-session";
         after_sleep_cmd = dpms "enable";
         inhibit_sleep = 3; # Wait for lock before suspend
@@ -39,14 +36,8 @@
           on-timeout = "brightnessctl set 50%- -n 1";
         }
         {
-          timeout = lockWarning;
-          on-timeout = ''
-            if ! ${isLocked}; then ${notify} --transient --expire-time=${toString (lockGrace * 1000)} --icon=system-lock-screen "Locking in ${toString lockGrace}s" "Move the mouse or press a key to stay unlocked."; fi
-          '';
-        }
-        {
-          timeout = lockWarning + lockGrace;
-          on-timeout = "loginctl lock-session";
+          timeout = 120;
+          on-timeout = "if ! ${isLocked}; then ${hyprlock} --grace 5; fi";
         }
         {
           timeout = 140;
