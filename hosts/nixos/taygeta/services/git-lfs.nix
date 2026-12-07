@@ -1,9 +1,10 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }: let
-  storage = "/srv/media/git-lfs";
+  storage = "/srv/git-lfs";
   transfer = pkgs.writeShellApplication {
     name = "serve-git-lfs";
     runtimeInputs = [pkgs.coreutils pkgs.util-linux pkgs.git pkgs.git-lfs-transfer];
@@ -13,7 +14,7 @@
       repo=''${BASH_REMATCH[1]}
       op=''${BASH_REMATCH[2]}
       cd ${storage}
-      mountpoint -q /srv/media || exit 1
+      mountpoint -q /srv || exit 1
       umask 077
       mkdir -p -- "./$repo"
       exec git-lfs-transfer "./$repo" "$op"
@@ -39,4 +40,33 @@ in {
     group = "git-lfs";
     mode = "0700";
   };
+
+  sops.secrets = {
+    git-lfs-borg-ssh-key = {
+      sopsFile = ../secrets.yaml;
+      mode = "0400";
+    };
+    git-lfs-borg-passphrase.sopsFile = ../secrets.yaml;
+  };
+
+  services.borgbackup.jobs.git-lfs = {
+    paths = [storage];
+    repo = "borg-taygeta@merope.m7.rs:.";
+    doInit = true;
+    encryption = {
+      mode = "repokey-blake2";
+      passCommand = "${lib.getExe' pkgs.coreutils "cat"} ${config.sops.secrets.git-lfs-borg-passphrase.path}";
+    };
+    environment.BORG_RSH = "ssh -i ${config.sops.secrets.git-lfs-borg-ssh-key.path} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes";
+    compression = "auto,zstd";
+    startAt = "*-*-* 04:45:00";
+    persistentTimer = true;
+    prune.keep = {
+      daily = 7;
+      weekly = 4;
+      monthly = 6;
+    };
+  };
+
+  systemd.services.borgbackup-job-git-lfs.unitConfig.RequiresMountsFor = ["/srv"];
 }

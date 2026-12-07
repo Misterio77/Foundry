@@ -4,5 +4,6 @@
     ./minecraft
     ./factorio.nix
     ./screenshare.nix
+    ./git-lfs.nix
   ];
 }

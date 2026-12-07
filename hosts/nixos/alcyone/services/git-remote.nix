@@ -69,10 +69,10 @@
       [[ $repo =~ ^[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.git$ && $2 =~ ^(upload|download)$ ]] || exit 1
       [[ -f /srv/git/$repo/HEAD ]] || exit 1
       if [[ ! -S ''${SSH_AUTH_SOCK:-} ]]; then
-        echo >&2 "LFS on Merope requires a forwarded SSH agent"
+        echo >&2 "LFS on Taygeta requires a forwarded SSH agent"
         exit 1
       fi
-      exec ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes git-lfs@merope.m7.rs "$repo" "$2"
+      exec ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes git-lfs@taygeta.m7.rs "$repo" "$2"
     '';
   };
   gitConfig = pkgs.writeText "gitconfig" ''
