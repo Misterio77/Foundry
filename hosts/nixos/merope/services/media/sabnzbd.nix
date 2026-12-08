@@ -51,7 +51,7 @@ in {
           username = "misterio";
           password = "@frugalusenet-key@";
           connections = 30;
-          priority = 1;
+          priority = 2;
         };
         frugal-secondary = {
           enable = true;
@@ -64,7 +64,7 @@ in {
           username = "misterio";
           password = "@frugalusenet-key@";
           connections = 15;
-          priority = 1;
+          priority = 2;
         };
         frugal-bonus = {
           enable = true;
@@ -77,7 +77,7 @@ in {
           username = "misterio";
           password = "@frugalusenet-key@";
           connections = 10;
-          priority = 2;
+          priority = 3;
         };
         blocknews = {
           enable = true;
@@ -90,7 +90,7 @@ in {
           port = 563;
           username = "misterio";
           connections = 10;
-          priority = 3;
+          priority = 1;
         };
         blocknews-secondary = {
           enable = true;
@@ -103,7 +103,7 @@ in {
           port = 563;
           username = "misterio";
           connections = 10;
-          priority = 3;
+          priority = 1;
         };
       };
     };
