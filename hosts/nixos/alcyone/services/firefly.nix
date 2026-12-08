@@ -70,6 +70,7 @@ in {
     phpfpm-firefly-iii.environment.TZ = config.time.timeZone;
   };
 
+  services.nginx.additionalModules = [pkgs.nginxModules.set-misc];
   services.nginx.virtualHosts.${config.services.firefly-iii.virtualHost} = {
     forceSSL = true;
     enableACME = true;
@@ -120,7 +121,8 @@ in {
       };
       "@firefly_login".extraConfig = ''
         add_header Set-Cookie $firefly_cookie always;
-        return 302 /outpost.goauthentik.io/start?rd=https://firefly.m7.rs/;
+        set_escape_uri $firefly_return_uri $request_uri;
+        return 302 /outpost.goauthentik.io/start?rd=https://firefly.m7.rs$firefly_return_uri;
       '';
     };
   };
