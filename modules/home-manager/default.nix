@@ -1,4 +1,5 @@
 {
+  bw-agent = import ./bw-agent.nix;
   fonts = import ./fonts.nix;
   hax = import ./hax.nix;
   oama = import ./oama.nix;

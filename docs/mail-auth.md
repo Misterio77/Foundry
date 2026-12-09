@@ -40,7 +40,10 @@ Initial authorization remains interactive. Refresh expiry/revocation or a change
 in requested authority can require another browser authorization; this is not
 machine-to-machine OAuth or headless bootstrap. The helper's credential storage
 must also be accessible to the unattended process. Actual unattended operation,
-including keyring/GPG access and concurrent renewal, remains an acceptance concern.
+including Secret Service keyring access and concurrent renewal, remains an acceptance concern.
+The desktop selects oama's `KEYRING` backend but does not provision a keyring.
+Before relying on scheduled sync, unlock a Secret Service provider and reauthorize
+the accounts. Existing GPG-encrypted refresh tokens are not converted.
 
 A client may instead integrate browser login and token/session management itself.
 The choice is about the interface the client can use, not whether

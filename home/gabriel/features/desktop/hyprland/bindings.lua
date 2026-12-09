@@ -117,12 +117,13 @@ if cmd.wofi then
   hl.bind("SUPER + ALT + x", dsp.exec_cmd("remote-launch wofi -S drun -x 10 -y 10 -W 25% -H 60%"))
   hl.bind("SUPER + ALT + d", dsp.exec_cmd("remote-launch wofi -S run"))
 end
-if cmd.pass then
-  hl.bind("XF86Calculator", dsp.exec_cmd(cmd.pass))
-  hl.bind("SHIFT + XF86Calculator", dsp.exec_cmd(cmd.pass .. " fill"))
-  hl.bind("SUPER + semicolon", dsp.exec_cmd(cmd.pass))
-  hl.bind("SUPER + SHIFT + semicolon", dsp.exec_cmd(cmd.pass .. " fill"))
+if cmd.bwctl then
+  hl.bind("XF86Calculator", dsp.exec_cmd(cmd.bwctl .. " menu"))
+  hl.bind("SHIFT + XF86Calculator", dsp.exec_cmd(cmd.bwctl .. " fill"))
+  hl.bind("SUPER + semicolon", dsp.exec_cmd(cmd.bwctl .. " menu"))
+  hl.bind("SUPER + SHIFT + semicolon", dsp.exec_cmd(cmd.bwctl .. " fill"))
 end
+
 if cmd.cliphist and cmd.wofi then
   hl.bind(
     "SUPER + c",

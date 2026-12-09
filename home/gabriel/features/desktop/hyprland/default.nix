@@ -52,9 +52,9 @@
         if config.services.playerctld.enable
         then lib.getExe' config.services.playerctld.package "playerctld"
         else null;
-      pass =
-        if config.programs.password-store.enable
-        then lib.getExe (pkgs.pass-wofi.override {pass = config.programs.password-store.package;})
+      bwctl =
+        if config.services.bw-agent.enable
+        then lib.getExe config.services.bw-agent.package
         else null;
       cliphist =
         if config.services.cliphist.enable

@@ -20,14 +20,6 @@ in {
         pager = "less -FRX";
         show-cryptographic-signatures = true;
       };
-      signing = {
-        backend = "gpg";
-        key = "7088C7421873E0DB97FF17C2245CAB70B4C225E9";
-        # Edits/rebases drop signatures; sign explicitly or automatically on push.
-        behavior = "drop";
-        backends.gpg.program = "${config.programs.gpg.package}/bin/gpg2";
-      };
-      git.sign-on-push = true;
       revsets = {
         # Pick @ parents reachable from the nearest bookmarks.
         # Errors out if ambiguous, by design

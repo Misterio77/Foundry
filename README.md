@@ -51,9 +51,9 @@ using the awesome [`sops-nix`](https://github.com/Mic92/sops-nix). All secrets
 are encrypted with my personal PGP key (stored on a YubiKey), as well as the
 relevant systems' SSH host keys.
 
-On my desktop and laptop, I use `pass` for managing passwords, which are
-encrypted using (you bet) my PGP key. This same key is also used for mail
-signing, as well as for SSH'ing around.
+On my desktop and laptop, I use Bitwarden for passwords and site passkeys.
+Both my YubiKeys work for passwordless login and as a second factor. For CLI
+access, I use `bwctl`, which locks with the desktop session.
 
 ## Tooling and applications I use
 
@@ -68,7 +68,7 @@ Most relevant user apps daily drivers:
 - aerc + mbsync
 - khal + khard + vdirsyncer
 - todomd
-- gpg + pass
+- bitwarden
 - tailscale
 - podman
 - zathura

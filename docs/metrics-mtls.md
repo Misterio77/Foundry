@@ -22,7 +22,7 @@ handling.
 
 Initial credentials were issued and imported on 2026-11-07. The Prometheus client
 certificate expires on 2027-11-07; the CA is valid for ten years. The CA private key
-and public certificate are stored together in the encrypted password-store entry
+and public certificate are stored together in the encrypted vault entry
 `m7.rs/metrics-client-ca`; neither is printed during provisioning. Only the public
 CA certificate is distributed to nginx hosts.
 
@@ -89,7 +89,8 @@ not changed.
 
 ## Rotation
 
-Recover the CA key and certificate with `pass show m7.rs/metrics-client-ca` into a
+After validating the imported `m7.rs/metrics-client-ca` secure note, recover its
+key and certificate with `bwctl get notes <item-uuid>` redirected into a
 mode-0600 file in a private directory, never into terminal output or the repository.
 The entry contains the private-key PEM followed by the public CA-certificate PEM.
 

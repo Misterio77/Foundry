@@ -9,8 +9,5 @@
 
     ./mail.nix
     ./calendar.nix
-
-    # Pass feature is required
-    ../pass
   ];
 }

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bwctl"
+version = "0.1.0"
+dependencies = ["click"]
+requires-python = ">=3.10"
+
+[project.scripts]
+bwctl = "bwctl:main"
+bwctl-qute-context = "bwmenu:qute_helper"
+
+[tool.setuptools]
+py-modules = ["bwctl", "bwbackend", "bwmenu"]

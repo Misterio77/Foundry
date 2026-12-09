@@ -154,7 +154,6 @@ in {
             --prefix PATH : ${final.lib.makeBinPath [
             final.coreutils
             final.libsecret
-            final.gnupg
           ]}
         '';
       });
@@ -322,8 +321,6 @@ in {
       });
 
     wl-clipboard = addPatches prev.wl-clipboard [./wl-clipboard-secrets.diff];
-
-    pass = addPatches prev.pass [./pass-wlclipboard-secret.diff];
 
     # Fork of upstream carrying local commits (pending upstream).
     hax = final.callPackage ../pkgs/hax {};

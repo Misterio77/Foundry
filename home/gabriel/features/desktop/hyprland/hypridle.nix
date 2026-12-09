@@ -11,6 +11,7 @@
       hyprlock = lib.getExe config.programs.hyprlock.package;
     in {
       general = {
+        on_lock_cmd = lib.mkIf config.services.bw-agent.enable "${lib.getExe config.services.bw-agent.package} lock";
         lock_cmd = "if ! ${isLocked}; then ${hyprlock}; fi";
         before_sleep_cmd = "loginctl lock-session";
         after_sleep_cmd = dpms "enable";

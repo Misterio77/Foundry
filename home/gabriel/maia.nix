@@ -7,7 +7,7 @@
     ./features/productivity
     ./features/productivity/accounts/personal.nix
     ./features/productivity/accounts/usp.nix
-    ./features/pass
+    ./features/bitwarden
     ./features/games
     ./features/ai
   ];

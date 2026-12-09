@@ -9,7 +9,6 @@
     ./direnv.nix
     ./gh.nix
     ./git.nix
-    ./gpg.nix
     ./jujutsu.nix
     ./less.nix
     ./nix-index.nix

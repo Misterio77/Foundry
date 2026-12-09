@@ -5,4 +5,3 @@ Disallow: /*.asc
 Disallow: /ssh
 Disallow: /pgp
 Disallow: /nix
-Disallow: /setup-gpg

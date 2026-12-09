@@ -6,7 +6,7 @@
   inputs,
   ...
 }: let
-  gpgCmds = import ../../../cli/gpg-commands.nix {inherit pkgs config lib;};
+  bwctl = lib.getExe config.services.bw-agent.package;
   commonDeps = with pkgs; [coreutils gnugrep systemd];
   # Function to simplify making waybar outputs
   mkScript = {
@@ -85,19 +85,22 @@ in {
             "custom/player"
           ];
 
-        modules-right = [
-          "tray"
-          "custom/ssh-masters"
-          "custom/gpg-status"
-          "custom/sync-status"
-          "custom/unread-mail"
-          "custom/next-event"
-          "network"
-          "custom/rfkill"
-          "battery"
-          "pulseaudio"
-          "clock"
-        ];
+        modules-right =
+          [
+            "tray"
+            "custom/ssh-masters"
+          ]
+          ++ lib.optional config.services.bw-agent.enable "custom/bw-status"
+          ++ [
+            "custom/sync-status"
+            "custom/unread-mail"
+            "custom/next-event"
+            "network"
+            "custom/rfkill"
+            "battery"
+            "pulseaudio"
+            "clock"
+          ];
 
         clock = {
           format = "{:%H:%M %d/%m}";
@@ -231,23 +234,23 @@ in {
             script = "handlr launch x-scheme-handler/calendar";
           };
         };
-        "custom/gpg-status" = {
+        "custom/bw-status" = lib.mkIf config.services.bw-agent.enable {
           interval = 3;
           return-type = "json";
           exec = mkScriptJson {
             script = ''
-              if ${gpgCmds.isUnlocked}; then
+              if [[ "$(${bwctl} status 2>/dev/null)" == unlocked ]]; then
                 status="unlocked"
-                tooltip="GPG is unlocked"
+                tooltip="Bitwarden agent is unlocked"
               else
                 status="locked"
-                tooltip="GPG is locked"
+                tooltip="Bitwarden agent is locked"
               fi
             '';
             alt = "$status";
             tooltip = "$tooltip";
           };
-          on-click = mkScript {script = ''if ${gpgCmds.isUnlocked}; then ${gpgCmds.lock}; else ${gpgCmds.unlock}; fi'';};
+          on-click = mkScript {script = ''if [[ "$(${bwctl} status)" == unlocked ]]; then ${bwctl} lock; else ${bwctl} unlock --gui; fi'';};
           format = "{icon}";
           format-icons = {
             locked = "󰌾";
@@ -257,7 +260,6 @@ in {
         "custom/sync-status" = {
           interval = 3;
           return-type = "json";
-          exec-if = gpgCmds.isUnlocked;
           exec = mkScriptJson {
             script = ''
               results="$(systemctl --user --all show 'mbsync-*.service' 'vdirsyncer-*.service' --property Id,Result,ActiveState)"
@@ -278,7 +280,7 @@ in {
                 tooltip="Failed to sync calendars and mail"
                 status="failed"
               elif grep -q Result=exec-condition <<< "$results"; then
-                tooltip="Sync is paused as GPG key is not available"
+                tooltip="Sync condition not met"
                 status="condition"
               elif grep -q '^Result=success$' <<< "$results" &&
                 [ "$(grep -c '^Result=success$' <<< "$results")" == "$(grep -c '^Id=' <<< "$results")" ]; then

@@ -9,10 +9,7 @@ in {
   programs.oama = {
     enable = true;
     settings = {
-      encryption = {
-        tag = "GPG";
-        contents = "hi@m7.rs";
-      };
+      encryption.tag = "KEYRING";
       services.google =
         {
           client_id = "348149306378-visjt95me2d6htgl9c5guih3rinjqrrk.apps.googleusercontent.com";

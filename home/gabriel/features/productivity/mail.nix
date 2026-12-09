@@ -3,9 +3,7 @@
   lib,
   config,
   ...
-}: let
-  gpgCmds = import ../cli/gpg-commands.nix {inherit pkgs config lib;};
-in {
+}: {
   home.persistence = {
     "/persist".directories = ["Mail"];
   };
@@ -22,7 +20,6 @@ in {
   };
   services.mbsync = {
     enable = true;
-    execCondition = ''/bin/sh -c "${gpgCmds.isUnlocked}"'';
   };
 
   # Ensure 'createMaildir' runs after 'linkGeneration'

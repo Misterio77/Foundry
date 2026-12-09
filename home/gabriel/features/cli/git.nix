@@ -1,6 +1,5 @@
 {
   pkgs,
-  config,
   lib,
   ...
 }: let
@@ -40,10 +39,6 @@ in {
   programs.git = {
     enable = true;
     package = pkgs.gitFull;
-    signing = {
-      format = "openpgp";
-      signByDefault = false;
-    };
     settings = {
       user = {
         name = "Gabriel Fontes";
@@ -56,12 +51,7 @@ in {
         pushall = "!git remote | xargs -L1 git push --all";
         add-nowhitespace = "!git diff -U0 -w --no-color | git apply --cached --ignore-whitespace --unidiff-zero -";
       };
-      credential."https://git.overleaf.com" = {
-        username = "git";
-        helper = ''!f() { test "$1" = get && printf "username=git\npassword=%s\n" "$(pass git.overleaf.com)"; }; f'';
-      };
       init.defaultBranch = "main";
-      gpg.program = "${config.programs.gpg.package}/bin/gpg2";
 
       merge.conflictStyle = "zdiff3";
       commit.verbose = true;
