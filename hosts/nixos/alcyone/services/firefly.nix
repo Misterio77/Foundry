@@ -70,7 +70,7 @@ in {
     phpfpm-firefly-iii.environment.TZ = config.time.timeZone;
   };
 
-  services.nginx.additionalModules = [pkgs.nginxModules.set-misc];
+  services.nginx.additionalModules = with pkgs.nginxModules; [develkit set-misc];
   services.nginx.virtualHosts.${config.services.firefly-iii.virtualHost} = {
     forceSSL = true;
     enableACME = true;
