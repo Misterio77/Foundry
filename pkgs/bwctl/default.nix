@@ -1,5 +1,6 @@
 {
   lib,
+  callPackage,
   python3Packages,
   bitwarden-cli,
   libnotify,
@@ -15,9 +16,10 @@ python3Packages.buildPythonApplication {
   src = ./.;
   pyproject = true;
   build-system = [python3Packages.setuptools];
-  dependencies = [python3Packages.click];
+  dependencies = with python3Packages; [click cryptography fido2];
   nativeBuildInputs = [installShellFiles];
-  makeWrapperArgs = ["--prefix" "PATH" ":" (lib.makeBinPath [bitwarden-cli libnotify pinentry-gnome3 wofi wl-clipboard wtype])];
+  nativeCheckInputs = [python3Packages.pytestCheckHook];
+  makeWrapperArgs = ["--prefix" "PATH" ":" (lib.makeBinPath [(callPackage ./private-worker.nix {}) bitwarden-cli libnotify pinentry-gnome3 wofi wl-clipboard wtype])];
   postFixup = ''
     for shell in bash zsh fish; do
       _BWCTL_COMPLETE="''${shell}_source" "$out/bin/bwctl" > "completion.$shell"

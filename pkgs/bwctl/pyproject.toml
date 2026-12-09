@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bwctl"
 version = "0.1.0"
-dependencies = ["click"]
+dependencies = ["click", "cryptography", "fido2>=2.2"]
 requires-python = ">=3.10"
 
 [project.scripts]
@@ -13,4 +13,4 @@ bwctl = "bwctl:main"
 bwctl-qute-context = "bwmenu:qute_helper"
 
 [tool.setuptools]
-py-modules = ["bwctl", "bwbackend", "bwmenu"]
+py-modules = ["bwctl", "bwbackend", "bwmenu", "bwhardware"]

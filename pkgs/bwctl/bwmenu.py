@@ -11,14 +11,11 @@ from urllib.parse import unquote_to_bytes, urlsplit
 import click
 
 
-def graphical_unlock(rpc):
-    if rpc('status') == b'unlocked':
-        return True
-    rpc('prepare')
+def prompt_secret(label):
     if not (os.environ.get('WAYLAND_DISPLAY') or os.environ.get('DISPLAY')):
         raise click.ClickException('No graphical display. Use bwctl unlock in a terminal.')
     commands = (b'SETTITLE Bitwarden\nSETDESC Unlock the local Bitwarden agent.\n'
-                b'SETPROMPT Master password:\nGETPIN\nBYE\n')
+                + b'SETPROMPT ' + label + b':\nGETPIN\nBYE\n')
     result = subprocess.run(['pinentry-gnome3'], input=commands, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL)
     data = bytearray()
@@ -26,13 +23,45 @@ def graphical_unlock(rpc):
         if line.startswith(b'ERR '):
             code = line.split()[1:2]
             if code and code[0].isdigit() and int(code[0]) & 0xffff in (99, 198):
-                return False  # Assuan canceled or fully canceled.
+                return None  # Assuan canceled or fully canceled.
             raise click.ClickException('Graphical password prompt failed.')
         if line.startswith(b'D '):
             data.extend(unquote_to_bytes(line[2:]))
     if result.returncode or not data:
+        return None
+    return data.decode('utf-8')
+
+
+def graphical_unlock(rpc, force_password=False):
+    from bwctl import HARDWARE
+    if rpc('status') == b'unlocked':
+        return True
+    if HARDWARE.exists() and not force_password:
+        method = choose('Unlock Bitwarden', ('Use security key', 'Use master password'))
+        if not method:
+            return False
+        if method == 'Use security key':
+            return graphical_hardware_unlock(rpc, HARDWARE)
+    rpc('prepare')
+    password = prompt_secret(b'Master password')
+    if not password:
         return False
-    rpc('unlock', data.decode('utf-8'))
+    rpc('unlock', password)
+    return True
+
+
+def graphical_hardware_unlock(rpc, path):
+    from bwhardware import unlock
+    subprocess.run(['notify-send', '--app-name=bwctl', 'Bitwarden', 'Touch your security key when it blinks.'], check=False)
+    def pin():
+        value = prompt_secret(b'FIDO2 PIN')
+        if not value:
+            raise click.Abort()
+        return value
+    try:
+        unlock(rpc, path, pin)
+    except click.Abort:
+        return False
     return True
 
 

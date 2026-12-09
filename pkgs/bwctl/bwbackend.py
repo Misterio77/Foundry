@@ -30,7 +30,7 @@ class Backend:
             with child:
                 fd = child.fileno()
                 self.process = subprocess.Popen(
-                    ['bw', 'serve', '--hostname', f'fd+connected://{fd}'], env=env,
+                    ['bwctl-private-worker', 'serve', '--hostname', f'fd+connected://{fd}'], env=env,
                     pass_fds=(fd,), stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except BaseException:
@@ -54,6 +54,8 @@ class Backend:
                 raise BackendError('Agent profile is not logged in. Run bwctl login first.')
             if 'multiple' in message or 'more than one' in message:
                 raise BackendError('Ambiguous name. Select an item by UUID with bwctl list or menu.')
+            if path.startswith('/hardware/'):
+                raise BackendError('Hardware operation rejected. Check enrollment or use bwctl unlock --password.')
             if path == '/unlock':
                 raise BackendError('Bitwarden could not unlock the agent profile. Check the master password.')
             raise BackendError('Bitwarden could not complete the request. Check the item, field and account permissions.')

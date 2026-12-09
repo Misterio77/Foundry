@@ -1,0 +1,20 @@
+{
+  runCommand,
+  bitwarden-cli,
+  nodejs_22,
+  makeWrapper,
+}:
+# Patch only the agent worker. Keep the pinned upstream JS/WASM and ordinary bw intact.
+assert bitwarden-cli.version == "2026.10.1";
+  runCommand "bwctl-private-worker-${bitwarden-cli.version}" {nativeBuildInputs = [makeWrapper];} ''
+    upstream=${bitwarden-cli}/lib/node_modules/@bitwarden/clients
+    mkdir -p "$out/lib/build" "$out/bin"
+    ln -s "$upstream/node_modules" "$out/lib/"
+    for entry in "$upstream"/build/*; do
+      ln -s "$entry" "$out/lib/build/"
+    done
+    rm "$out/lib/build/bw.js"
+    awk '/router.post\("\/unlock",/ {n++; while ((getline line < "${./hardware-routes.js}") > 0) print line} {print} END {if (n != 1) exit 1}' \
+      "$upstream/build/bw.js" > "$out/lib/build/bw.js"
+    makeWrapper ${nodejs_22}/bin/node "$out/bin/bwctl-private-worker" --add-flags "$out/lib/build/bw.js"
+  ''

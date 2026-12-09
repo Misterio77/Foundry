@@ -6,6 +6,7 @@ import html
 import json
 import os
 from pathlib import Path
+import secrets
 import signal
 import socket
 import struct
@@ -19,6 +20,7 @@ import click
 from bwbackend import Backend, BackendError, BackendLost
 
 PROFILE = Path.home() / '.local/share/bw-agent'
+HARDWARE = PROFILE / 'hardware-v1.json'
 FIELDS = ('password', 'username', 'totp', 'uri', 'notes')
 IDLE = 15 * 60
 
@@ -51,9 +53,11 @@ class Vault:
         self.backend = None
         self.unlocked = False
         self.deadline = 0
+        self.hardware_ticket = None
         self.index = None
 
     def drop(self):
+        self.hardware_ticket = None
         self.unlocked = False
         self.index = None
         if self.backend is not None:
@@ -125,7 +129,30 @@ class Vault:
                     if not self.unlocked:
                         self.prepare()
                     return b''
+                case ['hardware-begin']:
+                    if self.unlocked:
+                        raise BackendError('Lock the vault before hardware enrollment or unlock.')
+                    token = secrets.token_hex(32)
+                    self.hardware_ticket = (token, time.monotonic() + 300)
+                    return token.encode()
+                case ['hardware', str(token), ('unlock' | 'enroll' | 'forget') as op, str(secret), str(password)]:
+                    ticket, self.hardware_ticket = self.hardware_ticket, None
+                    if self.unlocked or not ticket or not secrets.compare_digest(token, ticket[0]) or time.monotonic() >= ticket[1]:
+                        raise BackendError('Hardware request expired or was canceled by a lock.')
+                    self.prepare()
+                    try:
+                        self.unlocked = True  # Ensure partial SDK unlocks are locked on failure.
+                        self.backend.request('POST', '/hardware/' + op, {'secret': secret, 'password': password})
+                        if op != 'unlock':
+                            self.lock()
+                        else:
+                            self.deadline = time.monotonic() + IDLE
+                    except BaseException:
+                        self.lock()
+                        raise
+                    return b''
                 case ['unlock', str(password)] if password and '\n' not in password:
+                    self.hardware_ticket = None
                     if not self.backend:
                         self.prepare()
                     try:
@@ -245,18 +272,55 @@ def login():
 
 
 @cli.command()
-@click.option('--gui', is_flag=True, help='Prompt for the master password with graphical pinentry.')
-def unlock(gui):
+@click.option('--gui', is_flag=True, help='Use graphical pinentry.')
+@click.option('--password', is_flag=True, help='Use the master password even if hardware unlock is enrolled.')
+def unlock(gui, password):
     """Unlock the agent profile interactively."""
     if gui:
         from bwmenu import graphical_unlock
-        if not graphical_unlock(rpc):
+        if not graphical_unlock(rpc, force_password=password):
             raise click.Abort()
     elif rpc('status') != b'unlocked':
-        rpc('prepare')
         if not click.get_text_stream('stdin').isatty():
             raise click.ClickException('Unlock requires an interactive terminal.')
-        rpc('unlock', getpass.getpass('Bitwarden master password: '))
+        if HARDWARE.exists() and not password:
+            from bwhardware import unlock as hardware_unlock
+            click.echo('Touch your security key when it blinks.', err=True)
+            hardware_unlock(rpc, HARDWARE, lambda: getpass.getpass('FIDO2 PIN: '))
+        else:
+            rpc('prepare')
+            rpc('unlock', getpass.getpass('Bitwarden master password: '))
+
+
+@cli.group()
+def hardware():
+    """Manage hardware unlock for this agent profile."""
+
+
+@hardware.command()
+@click.option('--keys', type=click.IntRange(1, 4), default=1, show_default=True)
+def enroll(keys):
+    """Replace enrollment with one or more keys. Requires a fresh master password."""
+    from bwhardware import enroll as hardware_enroll
+    if not click.get_text_stream('stdin').isatty():
+        raise click.ClickException('Enrollment requires an interactive terminal.')
+    if HARDWARE.exists():
+        click.confirm('Replace the existing hardware enrollment?', abort=True)
+    rpc('lock')
+    hardware_enroll(rpc, HARDWARE, keys, lambda: getpass.getpass('FIDO2 PIN: '),
+                    lambda: getpass.getpass('Bitwarden master password: '))
+    click.echo('Enrolled. Vault is locked; test bwctl unlock with each key.')
+
+
+@hardware.command()
+def forget():
+    """Remove the SDK hardware unlock envelope and local credential records."""
+    if not click.get_text_stream('stdin').isatty():
+        raise click.ClickException('Removal requires an interactive terminal.')
+    rpc('lock')
+    ticket = rpc('hardware-begin').decode()
+    rpc('hardware', ticket, 'forget', '', getpass.getpass('Bitwarden master password: '))
+    HARDWARE.unlink(missing_ok=True)
 
 
 @cli.command()
