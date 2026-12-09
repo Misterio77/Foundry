@@ -29,6 +29,7 @@
     useDHCP = true;
   };
 
+  services.pcscd.enable = true;
   services.tailscale.useRoutingFeatures = "both";
 
   boot.kernelPackages = pkgs.linuxKernel.packages.linux_xanmod_latest;
