@@ -45,6 +45,7 @@ pub enum Reconciliation {
 pub struct PlannedTask {
     pub list: String,
     pub summary: String,
+    pub description: Option<String>,
     pub completed: bool,
     pub priority: Priority,
     pub categories: Vec<String>,
@@ -167,6 +168,7 @@ fn task_map(state: &TaskState) -> IdentifiedTasks {
                     PlannedTask {
                         list: list.name.clone(),
                         summary: task.summary.clone(),
+                        description: task.description.clone(),
                         completed: task.completed,
                         priority: task.priority,
                         categories: task.categories.clone(),
@@ -190,6 +192,7 @@ fn edited_task_map(state: &EditedTaskState) -> Result<(IdentifiedTasks, DraftTas
             let comparable = PlannedTask {
                 list: list.name.clone(),
                 summary: task.summary.clone(),
+                description: task.description.clone(),
                 completed: task.completed,
                 priority: task.priority,
                 categories: task.categories.clone(),
@@ -305,6 +308,7 @@ mod tests {
         Task {
             id: TaskId::new(id),
             summary: summary.into(),
+            description: None,
             completed: false,
             priority: Priority::None,
             categories: vec![],
@@ -325,6 +329,7 @@ mod tests {
         EditedTask {
             id: id.map(TaskId::new),
             summary: summary.into(),
+            description: None,
             completed,
             priority: Priority::None,
             categories: vec![],

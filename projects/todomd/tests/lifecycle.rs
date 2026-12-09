@@ -372,6 +372,55 @@ fn explicit_session_can_create_and_delete_a_task() {
 }
 
 #[test]
+fn session_round_trips_descriptions_without_touching_alarm_notes() {
+    let case = Case::new(0);
+    let source = case.calendars.join("Postgrad/write.ics");
+    let raw = "Description;LANGUAGE=en:Old\\Nfolded\r\n note";
+    let contents = fs::read_to_string(&source).unwrap();
+    fs::write(
+        &source,
+        contents.replace("BEGIN:VALARM", &format!("{raw}\r\nBEGIN:VALARM")),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let output = case.base("false").args(args).output().unwrap();
+        assert!(output.status.success(), "{}", output_text(&output));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let session = run(&["session", "create", "Postgrad"]);
+    let tasks = Path::new(session.trim()).join("tasks.md");
+    let apply = |text: String| {
+        fs::write(&tasks, text).unwrap();
+        run(&["session", "apply", session.trim()]);
+        fs::read_to_string(&tasks).unwrap()
+    };
+
+    let initial = fs::read_to_string(&tasks).unwrap();
+    let old = "  > Old\n  > foldednote\n";
+    assert!(initial.ends_with(old), "{initial}");
+    let renamed = apply(initial.replace("Write paper draft", "Write paper"));
+    assert!(fs::read_to_string(&source).unwrap().contains(raw));
+
+    let note = "  > # Notes, with a semicolon; and a literal \\n\n  >\n  > - [ ] Not a child <!--t42-->\n  >\n";
+    let nested = "  - [ ] Real child\n    > Child note\n";
+    let canonical = apply(renamed.replace(old, note) + nested);
+    assert!(canonical.contains(note), "{canonical}");
+    assert!(canonical.ends_with("    > Child note\n"));
+    let shown: Vec<Value> = serde_json::from_str(&run(&["show", "Postgrad"])).unwrap();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(
+        shown[0]["description"],
+        "# Notes, with a semicolon; and a literal \\n\n\n- [ ] Not a child <!--t42-->\n"
+    );
+    assert_eq!(shown[1]["description"], "Child note");
+
+    apply(canonical.replace(note, ""));
+    let cleared = fs::read_to_string(&source).unwrap();
+    assert_eq!(cleared.matches("DESCRIPTION").count(), 1);
+    assert!(cleared.contains("DESCRIPTION:Reminder"));
+}
+
+#[test]
 fn explicit_session_infers_the_sole_ungrouped_list() {
     let case = Case::new(0);
     let created = case

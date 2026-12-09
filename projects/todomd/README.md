@@ -16,7 +16,7 @@ $ todomd show --completed # include completed and cancelled tasks
 
 Tasks can be created, renamed, nested, scheduled, prioritized, categorized,
 completed, reopened, moved between lists, and deleted. Unexposed iCalendar data
-such as descriptions and alarms is preserved.
+such as alarms is preserved.
 
 ## Install
 
@@ -105,12 +105,18 @@ The default view looks like this:
 # Postgrad
 
 - [ ] -2026-09-12 +"2026-09-07 09:00" !!! [Research] Paper <!--t1-->
+  > Include the reviewer's example in section 3.
   - [ ] -2026-09-11 ! ["Quick Win"] Read related work <!--t3-->
 
 # Personal
 
 - [ ] Buy milk <!--t2-->
 ```
+
+To edit a description, put `> text` lines directly below the task, indented
+one level (two spaces) further than its checkbox. A bare `>` marks a blank
+paragraph line. Quoted text is literal, even if it looks like a checkbox or
+identity. Delete the whole block to clear the description.
 
 Task fields are:
 
@@ -310,6 +316,7 @@ $ todomd show Personal
     "list": "Personal",
     "uid": "f29e1dbd-b8b4-4327-89c2-608898269a01",
     "summary": "Buy milk",
+    "description": null,
     "completed": false,
     "priority": "medium",
     "categories": ["Errands"],

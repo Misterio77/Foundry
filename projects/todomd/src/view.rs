@@ -329,6 +329,7 @@ mod tests {
         Task {
             id: TaskId::new(id),
             summary: summary.into(),
+            description: None,
             completed: false,
             priority: Priority::None,
             categories: Vec::new(),

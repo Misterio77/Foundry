@@ -81,6 +81,7 @@ impl Priority {
 pub struct Task {
     pub id: TaskId,
     pub summary: String,
+    pub description: Option<String>,
     pub completed: bool,
     #[serde(default)]
     pub priority: Priority,
@@ -120,6 +121,7 @@ pub enum TaskReference {
 pub struct EditedTask {
     pub id: Option<TaskId>,
     pub summary: String,
+    pub description: Option<String>,
     pub completed: bool,
     pub priority: Priority,
     pub categories: Vec<String>,

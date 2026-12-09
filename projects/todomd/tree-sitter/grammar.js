@@ -9,7 +9,8 @@ module.exports = grammar({
       optional($._line),
     ),
 
-    _line: ($) => choice($.heading, $.task, $.comment),
+    _line: ($) => choice($.heading, $.task, $.description, $.comment),
+    description: () => /(  )+>( [^\r\n]*)?/,
     comment: () => /<!--[^\r\n]*-->/,
     _newline: () => /\r?\n/,
     _space: () => / +/,

@@ -5,7 +5,11 @@ Headings, dates, priorities, categories, and nested tasks
 
 ## Postgrad
 - [ ] @Postgrad -"2026-11-20 09:00" +2026-11-19 !!! [Research, "Quick Win"] Write paper <!--t35-->
+  > # Notes
+  >
+  > - [ ] Literal checkbox <!--t1-->
   - [x] !! Child <!--t36-->
+    > Child note
 - [ ] ! Plain task
 
 ---
@@ -18,7 +22,11 @@ Headings, dates, priorities, categories, and nested tasks
     (list) (due) (start) (priority_high)
     (categories (category) (category))
     (summary (word) (word) (word)))
+  (description)
+  (description)
+  (description)
   (task (bullet) (checked) (priority_medium) (summary (word) (word)))
+  (description)
   (task (bullet) (unchecked) (priority_low) (summary (word) (word))))
 
 ==================

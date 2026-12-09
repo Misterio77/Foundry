@@ -4,6 +4,7 @@
 (unchecked) @punctuation.special
 (checked) @comment
 (comment) @comment
+(description) @markup.quote
 
 (list) @label.todomd.list
 (start) @string.special.todomd.start

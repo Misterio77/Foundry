@@ -119,6 +119,17 @@ pub fn render_with_view(
             output.push_str(&format!(
                 "- [{checked}] {list}{due}{start}{priority}{categories}{summary}{MARKER_START}{session_id}{MARKER_END}\n"
             ));
+            if let Some(text) = &task.description {
+                let prefix = format!("{}>", "  ".repeat(projected.depth + 1));
+                for line in text.split('\n') {
+                    output.push_str(&prefix);
+                    if !line.is_empty() {
+                        output.push(' ');
+                        output.push_str(line);
+                    }
+                    output.push('\n');
+                }
+            }
         }
     }
 
@@ -156,7 +167,8 @@ pub fn parse_with_view(
     let mut next_draft_id = 1;
     let date_context = DateContext::local_now()?;
 
-    for (index, line) in input.lines().enumerate() {
+    let mut lines = input.lines().enumerate().peekable();
+    while let Some((index, line)) = lines.next() {
         let line_number = index + 1;
         if line.trim().is_empty() {
             continue;
@@ -181,11 +193,33 @@ pub fn parse_with_view(
         }
 
         let (depth, task_line) = split_indentation(line, line_number)?;
+        if task_line.starts_with('>') {
+            bail!(
+                "line {line_number}: a description must immediately follow its task, indented one level deeper"
+            );
+        }
         if depth > ancestors.len() {
             bail!("line {line_number}: task nesting jumps more than one level");
         }
         let (mut task, explicit) =
             parse_task_line(task_line, line_number, manifest, &date_context)?;
+        let prefix = format!("{}>", "  ".repeat(depth + 1));
+        let mut description = Vec::new();
+        while let Some((index, line)) = lines.next_if(|(_, line)| line.starts_with(&prefix)) {
+            let text = &line[prefix.len()..];
+            if !text.is_empty() && !text.starts_with(' ') {
+                bail!("line {}: expected a space after '>'", index + 1);
+            }
+            if text.contains('\r') {
+                bail!(
+                    "line {}: unexpected carriage return in description",
+                    index + 1
+                );
+            }
+            description.push(text.strip_prefix(' ').unwrap_or(text));
+        }
+        let text = description.join("\n");
+        task.description = (!text.is_empty()).then_some(text);
         let list_name = if depth == 0 {
             if headings.len() < active_view.group_by.len() {
                 bail!("line {line_number}: root task is missing its grouping heading");
@@ -415,6 +449,7 @@ fn parse_task_line(
         EditedTask {
             id,
             summary,
+            description: None,
             completed,
             priority: fields.priority.unwrap_or_default(),
             categories: fields.categories.unwrap_or_default(),
@@ -777,6 +812,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("groceries@example.test"),
                     summary: "Buy groceries".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -803,6 +839,7 @@ mod tests {
                     name: "Postgrad".into(),
                     tasks: vec![Task {
                         id: TaskId::new("paper"),
+                        description: None,
                         summary: "Write paper".into(),
                         completed: false,
                         priority: Priority::None,
@@ -842,6 +879,7 @@ mod tests {
                 tasks: vec![
                     Task {
                         id: TaskId::new("root"),
+                        description: None,
                         summary: "Root".into(),
                         completed: false,
                         priority: Priority::None,
@@ -852,6 +890,7 @@ mod tests {
                     },
                     Task {
                         id: TaskId::new("child"),
+                        description: None,
                         summary: "Child".into(),
                         completed: false,
                         priority: Priority::None,
@@ -889,6 +928,7 @@ mod tests {
                 name: "Work".into(),
                 tasks: vec![Task {
                     id: TaskId::new("root"),
+                    description: None,
                     summary: "Root".into(),
                     completed: false,
                     priority: Priority::High,
@@ -983,6 +1023,7 @@ mod tests {
                     name: "Postgrad".into(),
                     tasks: vec![Task {
                         id: TaskId::new("paper@example.test"),
+                        description: None,
                         summary: "Write paper".into(),
                         completed: false,
                         priority: Priority::None,
@@ -1038,6 +1079,7 @@ mod tests {
             lists: vec![TaskList {
                 name: "Personal".into(),
                 tasks: vec![Task {
+                    description: None,
                     id: TaskId::new("paper@example.test"),
                     summary: "Submit paper".into(),
                     completed: false,
@@ -1087,6 +1129,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("paper@example.test"),
                     summary: "Submit paper <!--t1-->".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1120,6 +1163,7 @@ mod tests {
             lists: vec![TaskList {
                 name: "Personal".into(),
                 tasks: vec![Task {
+                    description: None,
                     id: TaskId::new("paper@example.test"),
                     summary: "Submit paper".into(),
                     completed: false,
@@ -1156,6 +1200,7 @@ mod tests {
                     Task {
                         id: TaskId::new("high"),
                         summary: "Urgent".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::High,
                         categories: vec![],
@@ -1166,6 +1211,7 @@ mod tests {
                     Task {
                         id: TaskId::new("medium"),
                         summary: "Middling".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::Medium,
                         categories: vec![],
@@ -1176,6 +1222,7 @@ mod tests {
                     Task {
                         id: TaskId::new("low"),
                         summary: "Whenever".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::Low,
                         categories: vec![],
@@ -1186,6 +1233,7 @@ mod tests {
                     Task {
                         id: TaskId::new("none"),
                         summary: "Unset".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::None,
                         categories: vec![],
@@ -1230,6 +1278,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("tagged"),
                     summary: "Email @Gabs".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::Low,
                     categories: vec![
@@ -1271,6 +1320,7 @@ mod tests {
                     tasks: vec![Task {
                         id: TaskId::new("bad-category"),
                         summary: "Task".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::None,
                         categories: vec![category.into()],
@@ -1293,6 +1343,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("at-sign"),
                     summary: "@home is literal".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1341,6 +1392,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("dated"),
                     summary: "Write grant".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::Low,
                     categories: vec![],
@@ -1411,6 +1463,7 @@ mod tests {
                     .map(|(index, summary)| Task {
                         id: TaskId::new(format!("task{index}")),
                         summary: (*summary).into(),
+                        description: None,
                         completed: false,
                         priority: Priority::Medium,
                         categories: vec![],
@@ -1452,6 +1505,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("quotes"),
                     summary: r#"He said "hi" to me"#.into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1481,6 +1535,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("task"),
                     summary: "Ordinary".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1515,6 +1570,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("existing"),
                     summary: "Existing".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1610,6 +1666,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("bad@example.test"),
                     summary: "first\nsecond".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
@@ -1633,6 +1690,7 @@ mod tests {
                 tasks: vec![
                     Task {
                         id: root.clone(),
+                        description: None,
                         summary: "Root".into(),
                         completed: false,
                         priority: Priority::None,
@@ -1643,6 +1701,7 @@ mod tests {
                     },
                     Task {
                         id: child.clone(),
+                        description: None,
                         summary: "Child".into(),
                         completed: false,
                         priority: Priority::None,
@@ -1654,6 +1713,7 @@ mod tests {
                     Task {
                         id: TaskId::new("grandchild"),
                         summary: "Grandchild".into(),
+                        description: None,
                         completed: false,
                         priority: Priority::None,
                         categories: vec![],
@@ -1717,6 +1777,13 @@ mod tests {
             "# Personal\n\n   - [ ] Odd\n",
             "# Personal\n\n    - [ ] Jump\n",
             "# Personal\n\n\t- [ ] Tab\n",
+            "# Personal\n  > Orphan\n",
+            "# Personal\n- [ ] Task\n\n  > Detached\n",
+            "# Personal\n- [ ] Task\n# Personal\n  > Across heading\n",
+            "# Personal\n- [ ] Task\n    > Too deep\n",
+            "# Personal\n- [ ] Task\n  - [ ] Child\n  > Not a child note\n",
+            "# Personal\n- [ ] Task\n  >missing space\n",
+            "# Personal\n- [ ] Task\n  > embedded\rreturn\n",
         ] {
             assert!(
                 parse(document, &baseline, &IdentityManifest::default()).is_err(),

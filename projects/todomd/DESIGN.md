@@ -145,6 +145,9 @@ identity. Parsing accepts fields in any order.
 - `!`, `!!`, and `!!!` are priority buckets.
 - `[a, b]` is the complete category set.
 - Two spaces are one hierarchy level.
+- Contiguous `> text` lines immediately below a task, one level deeper, form
+  its `DESCRIPTION`. A bare `>` represents an empty line. These lines precede
+  any children and their contents are never parsed as task syntax.
 - `<!--tN-->` at the end is a session identity.
 
 Marker values use doubled-quote escaping. A summary is quoted only when its
@@ -278,7 +281,7 @@ If an operation fails, already-applied operations receive a hash-guarded
 best-effort rollback. Multi-file updates cannot be truly atomic, so transaction
 artifacts remain available for manual recovery after interruption.
 
-Patching changes only exposed fields. It preserves descriptions, alarms,
+Patching changes only exposed fields. It preserves unchanged descriptions, alarms,
 unrelated `RELATED-TO` forms, extension properties, nested components, and raw
 unchanged categories and dates. Parent edits write
 `RELATED-TO;RELTYPE=PARENT`. `SEQUENCE` advances for changed existing VTODOs.

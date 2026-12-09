@@ -540,12 +540,28 @@ fn parse_task(contents: &str, path: &Path, date_context: &DateContext) -> Result
     Ok(parse_source(contents, path, date_context)?.map(|(task, _)| task))
 }
 
+pub(crate) fn unfold_for_parsing(contents: &str) -> String {
+    // icalendar only recognizes uppercase property names when deciding whether
+    // to escape or unescape TEXT. RFC 5545 names are case-insensitive.
+    let mut bytes = unfold(contents).into_bytes();
+    for line in bytes.split_mut(|byte| *byte == b'\n') {
+        let name = line
+            .split_mut(|byte| matches!(byte, b';' | b':'))
+            .next()
+            .unwrap();
+        if name.eq_ignore_ascii_case(b"DESCRIPTION") {
+            name.make_ascii_uppercase();
+        }
+    }
+    String::from_utf8(bytes).expect("changing ASCII case preserves UTF-8")
+}
+
 fn parse_source(
     contents: &str,
     path: &Path,
     date_context: &DateContext,
 ) -> Result<Option<(Task, Option<i64>)>> {
-    let unfolded = unfold(contents);
+    let unfolded = unfold_for_parsing(contents);
     let calendar = read_calendar(&unfolded)
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("failed to parse {}", path.display()))?;
@@ -584,6 +600,7 @@ fn parse_source(
         Task {
             id: TaskId::new(uid),
             summary,
+            description: description_property(todo, path)?,
             completed,
             priority,
             categories,
@@ -593,6 +610,19 @@ fn parse_source(
         },
         manual_order,
     )))
+}
+
+fn description_property(todo: &Component<'_>, path: &Path) -> Result<Option<String>> {
+    let Some(property) = component_property(todo, "DESCRIPTION", path)? else {
+        return Ok(None);
+    };
+    if property_parameter(property, "VALUE", "DESCRIPTION", path)?
+        .is_some_and(|value| !value.eq_ignore_ascii_case("TEXT"))
+    {
+        bail!("VTODO DESCRIPTION in {} must be TEXT", path.display());
+    }
+    let text = property.val.as_str();
+    Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
 fn parse_manual_sort_order(todo: &Component, path: &Path) -> Result<Option<i64>> {

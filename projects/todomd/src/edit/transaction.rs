@@ -23,7 +23,7 @@ use super::planner::{ChangePlan, TaskChange};
 use crate::{
     dates::DateValue,
     model::{Priority, TaskId, TaskReference},
-    repository::{SourceSnapshot, verify_snapshot},
+    repository::{SourceSnapshot, unfold_for_parsing, verify_snapshot},
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -152,6 +152,7 @@ pub fn stage(
             None
         };
         let has_patch = before.summary != after.summary
+            || before.description != after.description
             || completion != CompletionChange::Unchanged
             || before.priority != after.priority
             || before.categories != after.categories
@@ -164,6 +165,8 @@ pub fn stage(
                 task_id,
                 TodoPatch {
                     summary: (before.summary != after.summary).then_some(after.summary.as_str()),
+                    description: (before.description != after.description)
+                        .then_some(after.description.as_deref()),
                     completion,
                     priority: (before.priority != after.priority).then_some(after.priority),
                     categories: (before.categories != after.categories)
@@ -224,6 +227,7 @@ pub fn stage(
             task_id,
             NewTodo {
                 summary: &task.summary,
+                description: task.description.as_deref(),
                 priority: task.priority,
                 categories: &task.categories,
                 parent: parent.as_ref(),
@@ -362,6 +366,7 @@ impl fmt::Display for StagedTransaction {
 #[derive(Default)]
 struct TodoPatch<'a> {
     summary: Option<&'a str>,
+    description: Option<Option<&'a str>>,
     completion: CompletionChange,
     priority: Option<Priority>,
     categories: Option<&'a [String]>,
@@ -376,10 +381,14 @@ fn patch_existing(
     patch: TodoPatch<'_>,
     now: DateTime<Utc>,
 ) -> Result<String> {
-    let unfolded = unfold(contents);
+    let unfolded = unfold_for_parsing(contents);
     let original_lines = logical_lines(contents);
     let original_relationships =
         direct_component_property_lines(&original_lines, task_id, "RELATED-TO");
+    let original_description = patch
+        .description
+        .is_none()
+        .then(|| direct_component_property_lines(&original_lines, task_id, "DESCRIPTION"));
     let original_categories = patch
         .categories
         .is_none()
@@ -425,6 +434,12 @@ fn patch_existing(
 
     if let Some(summary) = patch.summary {
         set_property(todo, "SUMMARY", summary)?;
+    }
+    if let Some(description) = patch.description {
+        match description {
+            Some(text) => set_property(todo, "DESCRIPTION", text)?,
+            None => remove_property(todo, "DESCRIPTION"),
+        }
     }
     // Only written when the marker changed, so values like PRIORITY:4 survive
     // edits that leave the level alone.
@@ -477,6 +492,9 @@ fn patch_existing(
 
     let serialized = Calendar::from(calendar).to_string();
     let mut replacements = vec![("RELATED-TO", relationships.as_slice())];
+    if let Some(description) = &original_description {
+        replacements.push(("DESCRIPTION", description.as_slice()));
+    }
     if let Some(categories) = &original_categories {
         replacements.push(("CATEGORIES", categories.as_slice()));
     }
@@ -799,6 +817,7 @@ fn resolve_reference(
 
 struct NewTodo<'a> {
     summary: &'a str,
+    description: Option<&'a str>,
     priority: Priority,
     categories: &'a [String],
     parent: Option<&'a TaskId>,
@@ -809,6 +828,7 @@ struct NewTodo<'a> {
 fn new_todo(task_id: &TaskId, fields: NewTodo<'_>, now: DateTime<Utc>) -> String {
     let NewTodo {
         summary,
+        description,
         priority,
         categories,
         parent,
@@ -824,6 +844,9 @@ fn new_todo(task_id: &TaskId, fields: NewTodo<'_>, now: DateTime<Utc>) -> String
         .timestamp(now)
         .last_modified(now)
         .sequence(0);
+    if let Some(text) = description {
+        builder.description(text);
+    }
     if let Some(value) = priority.to_ics() {
         builder.add_property("PRIORITY", value);
     }
@@ -1334,6 +1357,7 @@ mod tests {
             &TaskId::new("new"),
             NewTodo {
                 summary: "Foo",
+                description: None,
                 priority: Priority::High,
                 categories: &[],
                 parent: None,
@@ -1349,6 +1373,7 @@ mod tests {
             &TaskId::new("new"),
             NewTodo {
                 summary: "Foo",
+                description: None,
                 priority: Priority::Low,
                 categories: &[],
                 parent: None,
@@ -1363,6 +1388,7 @@ mod tests {
             &TaskId::new("new"),
             NewTodo {
                 summary: "Foo",
+                description: None,
                 priority: Priority::None,
                 categories: &[],
                 parent: None,
@@ -1434,6 +1460,7 @@ mod tests {
             &TaskId::new("new"),
             NewTodo {
                 summary: "New",
+                description: None,
                 priority: Priority::None,
                 categories: &categories,
                 parent: None,
@@ -1458,6 +1485,7 @@ mod tests {
             &TaskId::new("child"),
             NewTodo {
                 summary: "Child",
+                description: None,
                 priority: Priority::None,
                 categories: &[],
                 parent: Some(&parent),
@@ -1600,6 +1628,7 @@ mod tests {
             &TaskId::new("dated"),
             NewTodo {
                 summary: "Dated",
+                description: None,
                 priority: Priority::None,
                 categories: &[],
                 parent: None,

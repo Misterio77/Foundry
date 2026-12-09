@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{config::Config, model::TaskState, repository::Scope, view::View};
 
-pub const SESSION_FORMAT_VERSION: u32 = 3;
+pub const SESSION_FORMAT_VERSION: u32 = 4;
 const SESSION_MARKER: &[u8] = b"todomd session\n";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -150,7 +150,6 @@ pub fn load_from_tasks_path(tasks_path: &Path) -> Result<Option<LoadedSession>> 
 
 pub fn load(root: &Path) -> Result<LoadedSession> {
     validate_root(root)?;
-    // Keep the historical filename compatible with version-3 sessions.
     let metadata_path = root.join("live.json");
     let metadata: SessionMetadata = read_json(&metadata_path)
         .with_context(|| "session format is incompatible; recreate it with this todomd version")?;
@@ -493,6 +492,7 @@ mod tests {
                 tasks: vec![Task {
                     id: TaskId::new("new@example.test"),
                     summary: "Accepted".into(),
+                    description: None,
                     completed: false,
                     priority: Priority::None,
                     categories: vec![],
