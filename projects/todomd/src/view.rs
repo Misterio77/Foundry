@@ -29,6 +29,7 @@ pub enum SortKey {
     Start,
     Priority,
     Summary,
+    Description,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -262,6 +263,10 @@ fn task_order(
                 .summary
                 .to_lowercase()
                 .cmp(&right.summary.to_lowercase()),
+            SortKey::Description => compare_optional(
+                left.description.as_deref().map(str::to_lowercase),
+                right.description.as_deref().map(str::to_lowercase),
+            ),
         };
         if ordering != Ordering::Equal {
             return ordering;
@@ -394,6 +399,38 @@ mod tests {
         let projected = project(&state, &flat);
         assert_eq!(projected[0].tasks[0].task.id.as_str(), "timed");
         assert_eq!(projected[1].tasks[0].task.id.as_str(), "all-day");
+    }
+
+    #[test]
+    fn sorts_descriptions_case_insensitively_with_missing_last() {
+        let tasks = [
+            ("a", "Zulu", None),
+            ("b", "Beta", Some("alpha")),
+            ("c", "Alpha", Some("ALPHA")),
+            ("d", "Delta", None),
+            ("e", "Echo", Some("Bravo")),
+        ]
+        .into_iter()
+        .map(|(id, summary, description)| Task {
+            description: description.map(str::to_owned),
+            ..task(id, summary, None)
+        })
+        .collect();
+        let state = TaskState {
+            lists: vec![TaskList {
+                name: "Work".into(),
+                tasks,
+            }],
+        };
+        let view = View {
+            group_by: vec![],
+            sort_by: vec![SortKey::Description, SortKey::Summary],
+        };
+        let ids: Vec<_> = project(&state, &view)
+            .into_iter()
+            .map(|tree| tree.tasks[0].task.id.as_str())
+            .collect();
+        assert_eq!(ids, ["c", "b", "e", "d", "a"]);
     }
 
     #[test]

@@ -92,15 +92,15 @@ Natural group order is:
 Category sets form one group value; projection never duplicates a task into
 several groups. Missing fields receive explicit labels such as `No due date`.
 
-Sorting keys are `list`, `completed`, `manual`, `due`, `start`, `priority`, and
-`summary`. Sorting is view-wide. Every sibling set is sorted recursively, every
-parent remains before its descendants, and task identity is the final stable
-tie-breaker.
+Sorting keys are `list`, `completed`, `manual`, `due`, `start`, `priority`,
+`summary`, and `description`. Sorting is view-wide. Every sibling set is sorted
+recursively, every parent remains before its descendants, and task identity is
+the final stable tie-breaker.
 
 Dates sort by local calendar date. On one date, specific times sort
 chronologically before the all-day value. Missing dates sort last. List sorting
-uses selected-list order; priority is high to none; summaries compare
-case-insensitively.
+uses selected-list order; priority is high to none. Summaries and descriptions
+compare case-insensitively. Missing descriptions sort last.
 
 The default view groups by list and sorts by completion, priority, then summary.
 

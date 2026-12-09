@@ -60,13 +60,15 @@ A view combines ordered `group_by` and `sort_by` keys:
 | Purpose | Keys |
 |---|---|
 | Grouping | `list`, `completed`, `priority`, `due`, `start`, `categories` |
-| Sorting | `list`, `completed`, `manual`, `due`, `start`, `priority`, `summary` |
+| Sorting | `list`, `completed`, `manual`, `due`, `start`, `priority`, `summary`, `description` |
 
 The built-in default groups by list and sorts unfinished tasks first, then by
 priority and summary. Lists follow selected-list order. Missing dates and
 manual ranks sort last; a specific time sorts before the all-day value on the
-same date. Task identity is the final deterministic tie-breaker. `manual` reads
-`X-APPLE-SORT-ORDER`, but Markdown reordering does not write it.
+same date. `--sort-by description,summary` sorts descriptions case-insensitively,
+puts tasks without a description last, and breaks ties by summary. Task identity
+is the final deterministic tie-breaker. `manual` reads `X-APPLE-SORT-ORDER`, but
+Markdown reordering does not write it.
 
 `after_apply` runs after a successful source transaction and, in live mode, after
 the editor accepts the canonical document update. Live hooks run in a per-session
