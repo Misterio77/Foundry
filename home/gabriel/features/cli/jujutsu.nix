@@ -20,6 +20,13 @@ in {
         pager = "less -FRX";
         show-cryptographic-signatures = true;
       };
+      signing = {
+        backend = "ssh";
+        key = config.programs.git.signing.key;
+        behavior = "drop";
+        backends.ssh.allowed-signers = config.programs.git.settings.gpg.ssh.allowedSignersFile;
+      };
+      git.sign-on-push = true;
       revsets = {
         # Pick @ parents reachable from the nearest bookmarks.
         # Errors out if ambiguous, by design

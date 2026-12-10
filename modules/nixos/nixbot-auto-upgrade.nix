@@ -5,34 +5,17 @@
   ...
 }: let
   cfg = config.system.nixbotAutoUpgrade;
-  pinnedGpg = pkgs.writeShellApplication {
-    name = "pinned-gpg";
-    runtimeInputs = [pkgs.gnupg pkgs.coreutils pkgs.gnugrep];
-    text = ''
-      umask 077
-      home="$(mktemp -d)"
-      trap 'rm -rf "$home"' EXIT
-      gpg --no-options --homedir "$home" --batch --import ${lib.escapeShellArgs (map (key: "${key}") cfg.signingKeys)}
-      status=0
-      gpg --no-options --homedir "$home" --batch --no-auto-key-retrieve \
-        --no-auto-key-import --trust-model always "$@" >"$home/status" || status=$?
-      cat "$home/status"
-      if grep -Eq '^\[GNUPG:\] (EXPKEYSIG|EXPSIG|REVKEYSIG|BADSIG|ERRSIG) ' "$home/status"; then
-        exit 1
-      fi
-      exit "$status"
-    '';
-  };
   verifyCommit = pkgs.writeShellApplication {
     name = "verify-commit-signature";
     runtimeInputs = [pkgs.gitMinimal];
     text = ''
       export GIT_NO_REPLACE_OBJECTS=1
-      git -c gpg.format=openpgp \
-        -c gpg.openpgp.program=${lib.getExe pinnedGpg} \
-        -c gpg.ssh.program=${pkgs.coreutils}/bin/false \
+      git -c gpg.format=ssh \
+        -c gpg.ssh.allowedSignersFile=${cfg.allowedSignersFile} \
+        -c gpg.ssh.program=${pkgs.openssh}/bin/ssh-keygen \
+        -c gpg.openpgp.program=${pkgs.coreutils}/bin/false \
         -c gpg.x509.program=${pkgs.coreutils}/bin/false \
-        -c gpg.minTrustLevel=undefined verify-commit -- "$@"
+        -c gpg.minTrustLevel=fully verify-commit -- "$@"
     '';
   };
   cached-nixos-rebuild = pkgs.writeShellApplication {
@@ -201,14 +184,9 @@ in {
         type = lib.types.str;
         description = "HTTPS Git repository URL used for independent branch authorization.";
       };
-      signingKeys = lib.mkOption {
-        type = lib.types.listOf lib.types.path;
-        default = [];
-        description = ''
-          ASCII-armored OpenPGP public key files authorized to sign deployment
-          commits, including their valid signing subkeys. Installed from the host
-          configuration, never from CI or the candidate tree.
-        '';
+      allowedSignersFile = lib.mkOption {
+        type = lib.types.path;
+        description = "SSH allowed signers pinned by the installed host configuration, never the candidate tree.";
       };
       job = lib.mkOption {
         type = lib.types.str;
@@ -219,10 +197,6 @@ in {
 
   config = lib.mkIf cfg.enable {
     assertions = [
-      {
-        assertion = cfg.signingKeys != [];
-        message = "nixbotAutoUpgrade requires at least one pinned signing key.";
-      }
       {
         assertion = lib.hasPrefix "https://" cfg.source;
         message = "nixbotAutoUpgrade source must use HTTPS.";
