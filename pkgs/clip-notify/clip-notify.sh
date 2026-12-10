@@ -2,11 +2,20 @@
 
 case "${CLIPBOARD_STATE:-}" in
   nil|clear) exit 0 ;;
-  sensitive) preview='Sensitive value copied' ;;
   *)
     mimes=$(wl-paste -l)
-    if [[ $mimes == *text/secret* ]]; then
-      preview='Sensitive value copied'
+    if [[ ${CLIPBOARD_STATE:-} == sensitive || $mimes == *text/secret* ]]; then
+      if [[ $mimes == *text/plain* || $mimes == *text/secret* ]]; then
+        preview=$(awk '
+          { if (n < 3) prefix = prefix substr($0 RT, 1, 3-n); n += length($0) + length(RT) }
+          END {
+            printf "%s", prefix
+            if (n > 80) printf "… (%d characters)", n
+            else for (i = 3; i < n; i++) printf "*"
+          }')
+      else
+        preview='Sensitive value copied'
+      fi
     elif [[ $mimes == *text/plain* ]]; then
       preview=$(head -c 4097 | awk '
         { if (NR <= 5) first[NR] = $0; last = $0; bytes += length($0) + 1 }
