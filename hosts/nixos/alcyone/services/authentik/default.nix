@@ -69,10 +69,22 @@
     cp ${./authorization.yaml} "$out/authorization.yaml"
     cp ${./grafana.yaml} "$out/grafana.yaml"
     cp ${./immich.yaml} "$out/immich.yaml"
-    cp ${./passkey.yaml} "$out/passkey.yaml"
-    cp ${./recovery.yaml} "$out/recovery.yaml"
-    cp ${./sensitive-changes.yaml} "$out/sensitive-changes.yaml"
-    cp ${./password-guessing.yaml} "$out/password-guessing.yaml"
+    # MetaApply recursively validates and reapplies dependencies. Keep these ordered entries atomic.
+    cat > "$out/recovery.yaml" <<'YAML'
+    version: 1
+    metadata:
+      name: Foundry - password recovery
+    entries:
+      - model: authentik_blueprints.metaapplyblueprint
+        attrs:
+          identifiers:
+            name: Default - Password change flow
+      - model: authentik_blueprints.metaapplyblueprint
+        attrs:
+          identifiers:
+            name: Foundry - identity
+    YAML
+    cat ${./sensitive-changes.yaml} ${./password-guessing.yaml} ${./passkey.yaml} ${./recovery.yaml} >> "$out/recovery.yaml"
     cp ${./jellyfin.yaml} "$out/jellyfin.yaml"
     cp ${./seerr.yaml} "$out/seerr.yaml"
     cp ${./mail.yaml} "$out/mail.yaml"

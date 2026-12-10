@@ -1,12 +1,3 @@
-version: 1
-metadata:
-  name: Foundry - passkey login
-entries:
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Foundry - password guessing protection
-
   - model: authentik_flows.flow
     id: flow
     identifiers:
@@ -33,7 +24,7 @@ entries:
 
   # The passkey identifies the account, so evaluate reputation after validation.
   - model: authentik_flows.flowstagebinding
-    id: deny
+    id: passkey-login-deny
     identifiers:
       target: !KeyOf flow
       stage: !Find [authentik_stages_deny.denystage, [name, foundry-password-guessing-deny]]
@@ -44,14 +35,14 @@ entries:
       policy_engine_mode: any
   - model: authentik_policies.policybinding
     identifiers:
-      target: !KeyOf deny
+      target: !KeyOf passkey-login-deny
       policy: !Find [authentik_policies_reputation.reputationpolicy, [name, foundry-password-username-reputation]]
       order: 0
     attrs:
       failure_result: true
   - model: authentik_policies.policybinding
     identifiers:
-      target: !KeyOf deny
+      target: !KeyOf passkey-login-deny
       policy: !Find [authentik_policies_reputation.reputationpolicy, [name, foundry-password-ip-reputation]]
       order: 1
     attrs:

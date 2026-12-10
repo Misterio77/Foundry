@@ -1,20 +1,3 @@
-version: 1
-metadata:
-  name: Foundry - password recovery
-entries:
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Default - Password change flow
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Foundry - identity
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Foundry - passkey login
-
   - model: authentik_flows.flow
     id: recovery
     identifiers:
@@ -172,7 +155,7 @@ entries:
       negate: true
       failure_result: true
   - model: authentik_stages_authenticator_webauthn.authenticatorwebauthnstage
-    id: passkey
+    id: register-passkey
     identifiers:
       name: foundry-recovery-register-passkey
     attrs:
@@ -182,7 +165,7 @@ entries:
     id: passkey-binding
     identifiers:
       target: !KeyOf recovery
-      stage: !KeyOf passkey
+      stage: !KeyOf register-passkey
       order: 45
     attrs:
       evaluate_on_plan: false
