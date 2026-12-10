@@ -195,9 +195,9 @@ EXTRACT_SEARCH = r"""
     const t = clean(e.textContent);
     // "Space Espaço, 14:06, author: snippet" where the timestamp is absolute
     // (14:06, 2 de set.) or relative (23 min, Ontem, há 2 horas).
-    const TS = String.raw`(?:\d{1,2}:\d{2}|Ontem|Agora|há\s+\w+|\d+\s*(?:min|minuto|minutos|hora|horas|dia|dias|semana|semanas|mês|meses|ano|anos)|\w{3}\.\s*\d+[^,]*|\d+ de \w+[^,]*)`;
+    const TS = String.raw`(?:(?:Ontem|Hoje|Agora)(?:\s+\d{1,2}:\d{2})?|\d{1,2}:\d{2}|há\s+\w+(?:\s+\w+)?|\d+\s*(?:min|minuto|minutos|hora|horas|dia|dias|semana|semanas|mês|meses|ano|anos)|\w{3}\.\s*\d+[^,]*|\d+ de \w+[^,]*)`;
     const m = t.match(new RegExp('^(.*?),\\s*(' + TS + '),\\s*(.*)$'));
-    let snippet = (m ? m[3] : t).replace(/,\s*(?:\d{1,2}:\d{2}|h\u00e1\s+\w+|\d+\s*(?:min|hora[s]?))\s*,?\s*$/, '').trim();
+    let snippet = (m ? m[3] : t).replace(new RegExp(',\\s*(' + TS + '),?\\s*$'), '').trim();
     return {
       text: t,
       space: m ? m[1]
