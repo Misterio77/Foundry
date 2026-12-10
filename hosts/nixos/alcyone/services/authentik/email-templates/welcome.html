@@ -1,0 +1,9 @@
+{% extends "email/base.html" %}
+{% block content %}
+<tr><td align="center">
+  <h1>Seu convite para o Gablogin</h1>
+  <p>Olá, {{ user.name }}! A conta <strong>{{ user.username }}</strong> está pronta. Escolha uma senha ou cadastre uma passkey para entrar.</p>
+  <p><a href="{{ url }}">Configurar meu acesso</a></p>
+  <p>O convite expira em {{ expires|date:"DATETIME_FORMAT" }}. Não compartilhe este link.</p>
+</td></tr>
+{% endblock %}

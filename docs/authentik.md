@@ -72,6 +72,13 @@ Account-password and enrolled-MFA checks protect the configured sensitive
 change flows; Authentik's separate authenticator-deletion API remains a known
 fresh-authentication gap. Login sessions are configured for 30 days.
 
+To invite someone, pre-create their account, then use the admin **Send recovery
+email** action and select `foundry-welcome-email`. The welcome link and the
+self-service recovery link both require any enrolled MFA before offering a
+choice: set a password, or register a discoverable passkey without changing the
+password or removing other credentials. Neither link creates users or grants
+group membership.
+
 Groups grant application entitlements; mappings translate them into downstream
 roles. Authentik administration is separate from application administration.
 

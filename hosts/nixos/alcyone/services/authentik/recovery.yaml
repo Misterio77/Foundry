@@ -21,7 +21,7 @@ entries:
       slug: default-recovery-flow
     attrs:
       name: Recuperar acesso ao Gablogin
-      title: Redefinir sua senha
+      title: Configurar seu acesso ao Gablogin
       designation: recovery
       authentication: require_unauthenticated
   - model: authentik_stages_identification.identificationstage
@@ -46,6 +46,15 @@ entries:
       activate_user_on_success: false
       recovery_max_attempts: 5
       recovery_cache_timeout: minutes=15
+  # Admins select this stage when emailing a recovery link for a pre-created user.
+  - model: authentik_stages_email.emailstage
+    identifiers:
+      name: foundry-welcome-email
+    attrs:
+      use_global_settings: true
+      template: welcome.html
+      subject: Seu convite para o Gablogin
+      activate_user_on_success: false
   - model: authentik_policies_expression.expressionpolicy
     id: skip-if-restored
     identifiers:
@@ -80,28 +89,8 @@ entries:
       re_evaluate_policies: true
       policy_engine_mode: any
       invalid_response_action: retry
-  - model: authentik_flows.flowstagebinding
-    identifiers:
-      target: !KeyOf recovery
-      stage: !Find [authentik_stages_prompt.promptstage, [name, default-password-change-prompt]]
-      order: 30
-    attrs:
-      evaluate_on_plan: true
-      re_evaluate_policies: false
-      policy_engine_mode: any
-      invalid_response_action: retry
-  - model: authentik_flows.flowstagebinding
-    identifiers:
-      target: !KeyOf recovery
-      stage: !Find [authentik_stages_user_write.userwritestage, [name, default-password-change-write]]
-      order: 40
-    attrs:
-      evaluate_on_plan: true
-      re_evaluate_policies: false
-      policy_engine_mode: any
-      invalid_response_action: retry
 
-  # Prove enrolled MFA before even prompting for a replacement password.
+  # Prove any enrolled MFA before offering either credential change.
   - model: authentik_flows.flowstagebinding
     identifiers:
       target: !KeyOf recovery
@@ -111,6 +100,101 @@ entries:
       evaluate_on_plan: true
       re_evaluate_policies: true
       invalid_response_action: retry
+
+  - model: authentik_stages_prompt.prompt
+    id: method
+    identifiers:
+      name: foundry-credential-method
+    attrs:
+      field_key: credential_method
+      label: Como você quer configurar seu acesso?
+      type: radio-button-group
+      required: true
+      order: 0
+      placeholder_expression: true
+      placeholder: |
+        return [
+            {"value": "password", "label": "Definir uma senha"},
+            {"value": "passkey", "label": "Cadastrar uma passkey"},
+        ]
+  - model: authentik_stages_prompt.promptstage
+    id: choose
+    identifiers:
+      name: foundry-choose-credential
+    attrs:
+      fields: [!KeyOf method]
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !KeyOf choose
+      order: 26
+  - model: authentik_policies_expression.expressionpolicy
+    id: use-passkey
+    identifiers:
+      name: foundry-recovery-use-passkey
+    attrs:
+      expression: |
+        return request.context.get("prompt_data", {}).get("credential_method") == "passkey"
+  - model: authentik_flows.flowstagebinding
+    id: password-prompt
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_prompt.promptstage, [name, default-password-change-prompt]]
+      order: 30
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+      invalid_response_action: retry
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf password-prompt
+      policy: !KeyOf use-passkey
+      order: 0
+    attrs:
+      negate: true
+      failure_result: true
+  - model: authentik_flows.flowstagebinding
+    id: password-write
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_user_write.userwritestage, [name, default-password-change-write]]
+      order: 40
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+      invalid_response_action: retry
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf password-write
+      policy: !KeyOf use-passkey
+      order: 0
+    attrs:
+      negate: true
+      failure_result: true
+  - model: authentik_stages_authenticator_webauthn.authenticatorwebauthnstage
+    id: passkey
+    identifiers:
+      name: foundry-recovery-register-passkey
+    attrs:
+      resident_key_requirement: required
+      user_verification: required
+  - model: authentik_flows.flowstagebinding
+    id: passkey-binding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !KeyOf passkey
+      order: 45
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf passkey-binding
+      policy: !KeyOf use-passkey
+      order: 0
+    attrs:
+      failure_result: true
+
   - model: authentik_flows.flowstagebinding
     identifiers:
       target: !KeyOf recovery

@@ -1,0 +1,7 @@
+Olá, {{ user.name }}!
+
+A conta {{ user.username }} está pronta no Gablogin. Escolha uma senha ou cadastre uma passkey pelo link abaixo:
+
+{{ url }}
+
+O convite expira em {{ expires|date:"DATETIME_FORMAT" }}. Não compartilhe este link.

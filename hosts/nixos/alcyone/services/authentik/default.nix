@@ -126,6 +126,7 @@ in {
       default_user_change_email = true;
       reputation.expiry = 900;
       email = {
+        template_dir = "${./email-templates}";
         host = "mail.m7.rs";
         port = 465;
         username = "auth@m7.rs";
