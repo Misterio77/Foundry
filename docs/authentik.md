@@ -63,8 +63,11 @@ existence alone does not break the interactive connection experience.
 ## Shared foundation
 
 Authentik owns account authentication, optional MFA, profile information, and
-application entitlements. Accounts with enrolled WebAuthn or TOTP must validate
-MFA. Account-password and enrolled-MFA checks protect the configured sensitive
+application entitlements. In a supported browser, select an enrolled, discoverable
+passkey from the username field to sign in without an account password. This
+requires user verification (for example, a device PIN or biometric). Password
+login remains available and requires MFA if WebAuthn or TOTP is enrolled.
+Account-password and enrolled-MFA checks protect the configured sensitive
 change flows; Authentik's separate authenticator-deletion API remains a known
 fresh-authentication gap. Login sessions are configured for 30 days.
 
