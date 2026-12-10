@@ -29,6 +29,7 @@
     useDHCP = true;
   };
 
+  services.gnome.gnome-keyring.enable = true;
   services.pcscd.enable = true;
   services.tailscale.useRoutingFeatures = "both";
 
