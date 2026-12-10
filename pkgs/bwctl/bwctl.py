@@ -53,11 +53,11 @@ class Vault:
         self.backend = None
         self.unlocked = False
         self.deadline = 0
-        self.hardware_ticket = None
+        self.unlock_ticket = None
         self.index = None
 
     def drop(self):
-        self.hardware_ticket = None
+        self.unlock_ticket = None
         self.unlocked = False
         self.index = None
         if self.backend is not None:
@@ -98,6 +98,11 @@ class Vault:
             self.drop()
             raise BackendError('The agent has its own profile. Run bwctl login, then bwctl unlock.')
 
+    def consume_ticket(self, token):
+        if self.unlocked or not self.unlock_ticket or not secrets.compare_digest(token, self.unlock_ticket):
+            raise BackendError('Unlock request expired or canceled; start again.')
+        self.unlock_ticket = None
+
     def catalog(self):
         if self.index is None:
             items = self.backend.request('GET', '/list/object/items')['data']
@@ -125,21 +130,15 @@ class Vault:
                 case ['lock']:
                     self.lock()
                     return b''
-                case ['prepare']:
-                    if not self.unlocked:
-                        self.prepare()
-                    return b''
-                case ['hardware-begin']:
+                case ['unlock-begin']:
                     if self.unlocked:
-                        raise BackendError('Lock the vault before hardware enrollment or unlock.')
-                    token = secrets.token_hex(32)
-                    self.hardware_ticket = (token, time.monotonic() + 300)
-                    return token.encode()
-                case ['hardware', str(token), ('unlock' | 'enroll' | 'forget') as op, str(secret), str(password)]:
-                    ticket, self.hardware_ticket = self.hardware_ticket, None
-                    if self.unlocked or not ticket or not secrets.compare_digest(token, ticket[0]) or time.monotonic() >= ticket[1]:
-                        raise BackendError('Hardware request expired or was canceled by a lock.')
+                        raise BackendError('The vault is already unlocked.')
                     self.prepare()
+                    self.deadline = time.monotonic() + 300
+                    self.unlock_ticket = secrets.token_hex(32)
+                    return self.unlock_ticket.encode()
+                case ['hardware', str(token), ('unlock' | 'enroll' | 'forget') as op, str(secret), str(password)]:
+                    self.consume_ticket(token)
                     try:
                         self.unlocked = True  # Ensure partial SDK unlocks are locked on failure.
                         self.backend.request('POST', '/hardware/' + op, {'secret': secret, 'password': password})
@@ -151,16 +150,14 @@ class Vault:
                         self.lock()
                         raise
                     return b''
-                case ['unlock', str(password)] if password and '\n' not in password:
-                    self.hardware_ticket = None
-                    if not self.backend:
-                        self.prepare()
+                case ['unlock', str(token), str(password)] if password and '\n' not in password:
+                    self.consume_ticket(token)
                     try:
+                        self.unlocked = True  # A lost response doesn't prove the SDK stayed locked.
                         self.backend.request('POST', '/unlock', {'password': password})
-                    except BackendError:
-                        self.drop()
+                    except BaseException:
+                        self.lock()
                         raise
-                    self.unlocked = True
                     self.deadline = time.monotonic() + IDLE
                     return b''
             if not self.unlocked:
@@ -283,13 +280,13 @@ def unlock(gui, password):
     elif rpc('status') != b'unlocked':
         if not click.get_text_stream('stdin').isatty():
             raise click.ClickException('Unlock requires an interactive terminal.')
+        ticket = rpc('unlock-begin').decode()
         if HARDWARE.exists() and not password:
             from bwhardware import unlock as hardware_unlock
             click.echo('Touch your security key when it blinks.', err=True)
-            hardware_unlock(rpc, HARDWARE, lambda: getpass.getpass('FIDO2 PIN: '))
+            hardware_unlock(rpc, ticket, HARDWARE, lambda: getpass.getpass('FIDO2 PIN: '))
         else:
-            rpc('prepare')
-            rpc('unlock', getpass.getpass('Bitwarden master password: '))
+            rpc('unlock', ticket, getpass.getpass('Bitwarden master password: '))
 
 
 @cli.group()
@@ -318,7 +315,7 @@ def forget():
     if not click.get_text_stream('stdin').isatty():
         raise click.ClickException('Removal requires an interactive terminal.')
     rpc('lock')
-    ticket = rpc('hardware-begin').decode()
+    ticket = rpc('unlock-begin').decode()
     rpc('hardware', ticket, 'forget', '', getpass.getpass('Bitwarden master password: '))
     HARDWARE.unlink(missing_ok=True)
 

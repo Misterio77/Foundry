@@ -60,21 +60,32 @@ def test_signed_assertion_requires_both_touch_and_verification(flags, message):
         bwhardware.wrapping_key(client, [cred], bytes(32))
 
 
-def test_lock_cancels_outstanding_prompt():
+@pytest.mark.parametrize('transition', ['lock', 'expiry', 'restart'])
+@pytest.mark.parametrize('method', ['hardware', 'password'])
+def test_stale_prompt_never_unlocks(transition, method):
     vault = Vault()
-    token = vault.handle(['hardware-begin'], 1).decode()
-    vault.handle(['lock'], 1)
+    backend = Mock()
+    with patch.object(vault, 'prepare', lambda: setattr(vault, 'backend', backend)):
+        token = vault.handle(['unlock-begin'], 1).decode()
+    if transition == 'lock':
+        vault.handle(['lock'], 1)
+    elif transition == 'expiry':
+        vault.deadline = 0
+    else:
+        vault = Vault()
+    request = ['hardware', token, 'unlock', '00' * 32, ''] if method == 'hardware' else ['unlock', token, 'fixture']
     with pytest.raises(BackendError, match='expired'):
-        vault.handle(['hardware', token, 'unlock', '00' * 32, ''], 1)
+        vault.handle(request, 1)
+    backend.request.assert_not_called()
     assert vault.backend is None and not vault.unlocked
 
 
 def test_sdk_failure_locks_partial_session_and_consumes_ticket():
     vault = Vault()
-    token = vault.handle(['hardware-begin'], 1).decode()
     backend = Mock()
     backend.request.side_effect = [BackendError('rejected'), None]
     with patch.object(vault, 'prepare', lambda: setattr(vault, 'backend', backend)):
+        token = vault.handle(['unlock-begin'], 1).decode()
         request = ['hardware', token, 'enroll', '00' * 32, 'fixture']
         with pytest.raises(BackendError, match='rejected'):
             vault.handle(request, 1)

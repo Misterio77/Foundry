@@ -108,8 +108,7 @@ def recover(record, client):
     return secret.hex()
 
 
-def unlock(rpc, path, prompt):
-    ticket = rpc('hardware-begin').decode()
+def unlock(rpc, ticket, path, prompt):
     try:
         with device(prompt) as client:
             secret = recover(json.loads(path.read_bytes()), client)
@@ -119,7 +118,7 @@ def unlock(rpc, path, prompt):
 
 
 def enroll(rpc, path, count, pin, password):
-    ticket = rpc('hardware-begin').decode()
+    ticket = rpc('unlock-begin').decode()
     record, secret = make_record(count, pin)
     with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', delete=False) as tmp:
         stage = Path(tmp.name)

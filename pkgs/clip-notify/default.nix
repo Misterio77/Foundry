@@ -1,14 +1,14 @@
 {
   lib,
   writeShellApplication,
-  file,
+  gawk,
   coreutils,
   libnotify,
   wl-clipboard,
 }:
 (writeShellApplication {
   name = "clip-notify";
-  runtimeInputs = [file coreutils libnotify wl-clipboard];
+  runtimeInputs = [gawk coreutils libnotify wl-clipboard];
   text = builtins.readFile ./clip-notify.sh;
   meta = with lib; {
     licenses = licenses.mit;

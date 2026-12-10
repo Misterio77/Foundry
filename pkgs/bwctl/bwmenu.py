@@ -36,21 +36,21 @@ def graphical_unlock(rpc, force_password=False):
     from bwctl import HARDWARE
     if rpc('status') == b'unlocked':
         return True
+    ticket = rpc('unlock-begin').decode()
     if HARDWARE.exists() and not force_password:
         method = choose('Unlock Bitwarden', ('Use security key', 'Use master password'))
         if not method:
             return False
         if method == 'Use security key':
-            return graphical_hardware_unlock(rpc, HARDWARE)
-    rpc('prepare')
+            return graphical_hardware_unlock(rpc, ticket, HARDWARE)
     password = prompt_secret(b'Master password')
     if not password:
         return False
-    rpc('unlock', password)
+    rpc('unlock', ticket, password)
     return True
 
 
-def graphical_hardware_unlock(rpc, path):
+def graphical_hardware_unlock(rpc, ticket, path):
     from bwhardware import unlock
     subprocess.run(['notify-send', '--app-name=bwctl', 'Bitwarden', 'Touch your security key when it blinks.'], check=False)
     def pin():
@@ -59,7 +59,7 @@ def graphical_hardware_unlock(rpc, path):
             raise click.Abort()
         return value
     try:
-        unlock(rpc, path, pin)
+        unlock(rpc, ticket, path, pin)
     except click.Abort:
         return False
     return True
@@ -166,8 +166,6 @@ def select(rpc, fields, action, item=None):
         check_focus()
         if qute and not site:
             raise click.ClickException('No HTTP(S) tab to fill.')
-        if sys.stdin.isatty() and app in ('alacritty', 'kitty', 'foot', 'footclient', 'org.wezfurlong.wezterm', 'com.mitchellh.ghostty'):
-            raise click.ClickException('Focus the login window and use the desktop fill binding, not a terminal.')
         username, password, has_totp = json.loads(rpc('fill', item))
         values = (username, password)
         if any(not isinstance(v, str) or not v or any(ord(c) < 32 or ord(c) == 127 for c in v) for v in values):

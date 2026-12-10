@@ -22,9 +22,9 @@ def enrolled(monkeypatch, tmp_path):
 ])
 def test_picker_only_resumes_after_password_unlock(enrolled, monkeypatch, method, password, accepted):
     def agent(op, *args):
-        if op == 'unlock' and args != ('right',):
+        if op == 'unlock' and args != ('ticket', 'right'):
             raise click.ClickException('Rejected')
-        return {'status': b'locked', 'get': b'fixture'}.get(op)
+        return {'status': b'locked', 'unlock-begin': b'ticket', 'get': b'fixture'}.get(op)
     rpc = Mock(side_effect=agent)
     choose, prompt = Mock(return_value=method), Mock(return_value=password)
     monkeypatch.setattr(bwmenu, 'choose', choose)
@@ -47,5 +47,5 @@ def test_security_key_cancel_does_not_fall_through(enrolled, monkeypatch):
     monkeypatch.setattr(bwmenu, 'choose', lambda *_: 'Use security key')
     monkeypatch.setattr(bwmenu, 'graphical_hardware_unlock', hardware)
     assert not bwmenu.graphical_unlock(rpc)
-    hardware.assert_called_once_with(rpc, enrolled)
-    rpc.assert_called_once_with('status')
+    hardware.assert_called_once_with(rpc, 'locked', enrolled)
+    assert rpc.call_args_list == [call('status'), call('unlock-begin')]
