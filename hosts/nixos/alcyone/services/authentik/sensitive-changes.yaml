@@ -8,14 +8,32 @@
       failed_attempts_before_cancel: 5
 
   # Direct flow URLs don't seed pending_user like the settings configure endpoint.
-  # Always pin reauthentication to the session owner, never a supplied identity.
+  # Count only devices verified after this checkpoint, never an earlier login.
+  - model: authentik_policies_expression.expressionpolicy
+    id: begin-reauth
+    identifiers:
+      name: foundry-sensitive-change-begin-reauth
+    attrs:
+      expression: |
+        ctx = request.context["flow_plan"].context
+        ctx["pending_user"] = request.http_request.user
+        ctx["foundry_mfa_start"] = len(ctx.get("auth_method_args", {}).get("mfa_devices", []))
+        return True
+
   - model: authentik_policies_expression.expressionpolicy
     id: current-user
     identifiers:
       name: foundry-sensitive-change-current-user
     attrs:
       expression: |
-        request.context["flow_plan"].context["pending_user"] = request.http_request.user
+        ctx = request.context["flow_plan"].context
+        user = request.http_request.user
+        ctx["pending_user"] = user
+        start = ctx.get("foundry_mfa_start")
+        if start is not None and user.is_authenticated:
+            for device in ctx.get("auth_method_args", {}).get("mfa_devices", [])[start:]:
+                if device.user_id == user.pk and device.model_label() == "authentik_stages_authenticator_webauthn.webauthndevice":
+                    return False
         return True
 
   - model: authentik_flows.flowstagebinding
@@ -35,10 +53,22 @@
     attrs:
       failure_result: true
   - model: authentik_flows.flowstagebinding
+    id: password-change-mfa
     identifiers:
       target: !Find [authentik_flows.flow, [slug, default-password-change]]
-      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
-      order: -10
+      stage: &mfa !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+    attrs: &mfa-binding
+      order: -25
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf password-change-mfa
+      policy: !KeyOf begin-reauth
+      order: 1
+    attrs: &require-stage
+      failure_result: true
 
   - model: authentik_flows.flowstagebinding
     id: settings-password
@@ -57,10 +87,17 @@
     attrs:
       failure_result: true
   - model: authentik_flows.flowstagebinding
+    id: settings-mfa
     identifiers:
       target: !Find [authentik_flows.flow, [slug, default-user-settings-flow]]
-      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
-      order: -10
+      stage: *mfa
+    attrs: *mfa-binding
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf settings-mfa
+      policy: !KeyOf begin-reauth
+      order: 1
+    attrs: *require-stage
 
   - model: authentik_flows.flowstagebinding
     id: totp-password
@@ -79,10 +116,17 @@
     attrs:
       failure_result: true
   - model: authentik_flows.flowstagebinding
+    id: totp-mfa
     identifiers:
       target: !Find [authentik_flows.flow, [slug, default-authenticator-totp-setup]]
-      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
-      order: -10
+      stage: *mfa
+    attrs: *mfa-binding
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf totp-mfa
+      policy: !KeyOf begin-reauth
+      order: 1
+    attrs: *require-stage
 
   - model: authentik_flows.flowstagebinding
     id: webauthn-password
@@ -101,10 +145,17 @@
     attrs:
       failure_result: true
   - model: authentik_flows.flowstagebinding
+    id: webauthn-mfa
     identifiers:
       target: !Find [authentik_flows.flow, [slug, default-authenticator-webauthn-setup]]
-      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
-      order: -10
+      stage: *mfa
+    attrs: *mfa-binding
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf webauthn-mfa
+      policy: !KeyOf begin-reauth
+      order: 1
+    attrs: *require-stage
 
   - model: authentik_flows.flowstagebinding
     id: email-password
@@ -132,11 +183,14 @@
     id: email-mfa
     identifiers:
       target: !Find [authentik_flows.flow, [slug, foundry-provider-authorization-email-required]]
-      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
-      order: -10
-    attrs:
-      evaluate_on_plan: false
-      re_evaluate_policies: true
+      stage: *mfa
+    attrs: *mfa-binding
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf email-mfa
+      policy: !KeyOf begin-reauth
+      order: 1
+    attrs: *require-stage
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf email-mfa

@@ -68,9 +68,12 @@ application entitlements. To sign in with an enrolled, discoverable passkey, sel
 from the username field if the browser offers it through autofill. Either route
 requires user verification (for example, a device PIN or biometric). Password
 login remains available and requires MFA if WebAuthn or TOTP is enrolled.
-Account-password and enrolled-MFA checks protect the configured sensitive
-change flows; Authentik's separate authenticator-deletion API remains a known
-fresh-authentication gap. Login sessions are configured for 30 days.
+For profile or password changes, adding an authenticator, or supplying a missing
+email to an application, Gablogin asks for an enrolled authenticator first.
+Verifying a passkey with a PIN or biometric is sufficient on its own. With TOTP,
+the account password is also required; without an enrolled authenticator, only
+the password is required. A previous login does not count as fresh verification.
+Authentik's separate authenticator-deletion API remains a known fresh-authentication gap. Login sessions are configured for 30 days.
 
 To invite someone, pre-create their account, then use the admin **Send recovery
 email** action and select `foundry-welcome-email`. The welcome link and the
