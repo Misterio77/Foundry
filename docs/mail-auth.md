@@ -40,7 +40,8 @@ Initial authorization remains interactive. Refresh expiry/revocation or a change
 in requested authority can require another browser authorization; this is not
 machine-to-machine OAuth or headless bootstrap. The helper's credential storage
 must also be accessible to the unattended process. Actual unattended operation,
-including Secret Service keyring access and concurrent renewal, remains an acceptance concern.
+including Secret Service keyring access and concurrent renewal, remains an
+acceptance concern.
 oama uses the `KEYRING` backend. Atlas configures GNOME Keyring and greetd PAM:
 log in with the account password to unlock a login keyring with the same password.
 Other desktops need their own Secret Service provider. Before relying on scheduled
