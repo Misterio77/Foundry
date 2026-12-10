@@ -12,7 +12,6 @@
     ++ builtins.attrNames outputs.nixosConfigurations
   ));
 in {
-  # A PIV-backed SSH identity will be provisioned separately.
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;

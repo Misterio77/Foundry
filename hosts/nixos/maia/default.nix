@@ -28,6 +28,7 @@
 
   boot.kernelPackages = pkgs.linuxKernel.packages.linux_xanmod_latest;
 
+  services.pcscd.enable = true;
   services.fprintd.enable = false;
   powerManagement.powertop.enable = true;
   programs.dconf.enable = true;

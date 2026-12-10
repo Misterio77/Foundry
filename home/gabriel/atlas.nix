@@ -8,6 +8,7 @@
     ./features/productivity/accounts/personal.nix
     ./features/productivity/accounts/usp.nix
     ./features/bitwarden
+    ./features/cli/piv-agent.nix
     ./features/games
     ./features/games/shadps4.nix
     ./features/ai
