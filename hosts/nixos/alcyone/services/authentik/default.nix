@@ -69,6 +69,7 @@
     cp ${./authorization.yaml} "$out/authorization.yaml"
     cp ${./grafana.yaml} "$out/grafana.yaml"
     cp ${./immich.yaml} "$out/immich.yaml"
+    cp ${./passkey.yaml} "$out/passkey.yaml"
     cp ${./recovery.yaml} "$out/recovery.yaml"
     cp ${./sensitive-changes.yaml} "$out/sensitive-changes.yaml"
     cp ${./password-guessing.yaml} "$out/password-guessing.yaml"

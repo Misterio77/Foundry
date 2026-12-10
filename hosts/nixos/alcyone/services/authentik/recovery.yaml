@@ -10,6 +10,10 @@ entries:
     attrs:
       identifiers:
         name: Foundry - identity
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Foundry - passkey login
 
   - model: authentik_flows.flow
     id: recovery
@@ -125,6 +129,7 @@ entries:
         - email
         - username
       recovery_flow: !KeyOf recovery
+      passwordless_flow: !Find [authentik_flows.flow, [slug, foundry-passkey-login]]
       webauthn_stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
   - model: authentik_brands.brand
     identifiers:

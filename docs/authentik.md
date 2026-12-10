@@ -63,8 +63,9 @@ existence alone does not break the interactive connection experience.
 ## Shared foundation
 
 Authentik owns account authentication, optional MFA, profile information, and
-application entitlements. In a supported browser, select an enrolled, discoverable
-passkey from the username field to sign in without an account password. This
+application entitlements. To sign in with an enrolled, discoverable passkey, select
+**Usar uma chave de segurança** without entering a username, or choose the passkey
+from the username field if the browser offers it through autofill. Either route
 requires user verification (for example, a device PIN or biometric). Password
 login remains available and requires MFA if WebAuthn or TOTP is enrolled.
 Account-password and enrolled-MFA checks protect the configured sensitive
