@@ -1,7 +1,6 @@
 {pkgs, ...}: let
   website = pkgs.website;
-  pgpKey = ../../../../../home/gabriel/pgp.asc;
-  sshKey = ../../../../../home/gabriel/ssh.pub;
+  sshKey = ../../../../../home/gabriel/ssh/ssh.pub;
   redir = {
     forceSSL = true;
     enableACME = true;
@@ -33,9 +32,6 @@ in {
         "/.well-known/caldav".return = "302 https://dav.m7.rs";
         "/.well-known/carddav".return = "302 https://dav.m7.rs";
 
-        "=/7088C7421873E0DB97FF17C2245CAB70B4C225E9.asc".alias = pgpKey;
-        "=/pgp.asc".alias = pgpKey;
-        "=/pgp".alias = pgpKey;
         "=/ssh.pub".alias = sshKey;
         "=/ssh".alias = sshKey;
       };

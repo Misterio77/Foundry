@@ -53,7 +53,7 @@ in {
       "wireshark"
     ];
 
-    openssh.authorizedKeys.keys = lib.splitString "\n" (builtins.readFile ../../../../../home/gabriel/ssh.pub);
+    openssh.authorizedKeys.keys = lib.splitString "\n" (builtins.readFile ../../../../../home/gabriel/ssh/ssh.pub);
     hashedPasswordFile = config.sops.secrets.gabriel-password.path;
     packages = [pkgs.home-manager];
   };

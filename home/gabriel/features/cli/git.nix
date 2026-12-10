@@ -36,17 +36,17 @@ in {
     git-m7
     git-fixup
   ];
-  home.file.".ssh/signing-spare.pub".source = ../../signing/spare.pub;
+  home.file.".ssh/signing-spare.pub".source = ../../ssh/signing/spare.pub;
   programs.git = {
     enable = true;
     package = pkgs.gitFull;
     signing = {
       format = "ssh";
-      key = "${../../signing/daily.pub}";
+      key = "${../../ssh/signing/daily.pub}";
       signByDefault = false;
     };
     settings = {
-      gpg.ssh.allowedSignersFile = "${pkgs.callPackage ../../signing/allowed-signers.nix {}}";
+      gpg.ssh.allowedSignersFile = "${pkgs.callPackage ../../ssh/signing/allowed-signers.nix {}}";
       user = {
         name = "Gabriel Fontes";
         email = lib.mkDefault "hi@m7.rs";
