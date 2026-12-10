@@ -125,6 +125,7 @@ entries:
         - email
         - username
       recovery_flow: !KeyOf recovery
+      webauthn_stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
   - model: authentik_brands.brand
     identifiers:
       default: true
