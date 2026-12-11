@@ -6,6 +6,7 @@
   programs.browserpass.enable = true;
   programs.firefox = {
     enable = true;
+    policies.ExtensionUpdate = false;
     # TODO: migrate to "${config.xdg.configHome}/mozilla/firefox" at some point
     configPath = ".mozilla/firefox";
     profiles.gabriel = {
@@ -25,9 +26,9 @@
       };
       bookmarks = {};
       extensions.packages = with pkgs.inputs.firefox-addons; [
+        bitwarden
         ublock-origin
       ];
-      bookmarks = {};
       settings = {
         "browser.startup.homepage" = "about:home";
 
