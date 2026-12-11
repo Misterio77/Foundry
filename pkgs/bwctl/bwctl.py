@@ -109,14 +109,22 @@ class Vault:
             self.index = [(i['id'], i['name'], (i.get('login') or {}).get('username') or '') for i in items]
         return self.index
 
-    def resolve(self, item):
+    def resolve(self, item, username=None):
         try:
-            return str(UUID(item))
+            item_id = str(UUID(item))
         except ValueError:
-            pass
-        matches = [uid for uid, name, _ in self.catalog() if name.casefold() == item.casefold()]
+            item_id = None
+        if item_id and username is None:
+            return item_id
+        matches = [uid for uid, name, user in self.catalog()
+                   if (uid == item_id if item_id else name.casefold() == item.casefold())
+                   and (username is None or user == username)]
         if len(matches) > 1:
-            raise BackendError('Ambiguous item name. Use the UUID from bwctl list.')
+            if username is None:
+                raise BackendError('Ambiguous item name. Use the UUID from bwctl list.')
+            raise BackendError('Ambiguous item name and username. Use the UUID from bwctl list.')
+        if not matches and username is not None:
+            raise BackendError('No item matches that name or UUID and username.')
         return quote(matches[0] if matches else item, safe='')
 
     def handle(self, request, pid):
@@ -170,9 +178,16 @@ class Vault:
                     self.index = None
                     self.backend.request('POST', '/sync')
                     value = b''
-                case ['get', str(field), str(item)] if field in FIELDS and item:
+                case ['get', str(field), str(item), *usernames] if field in FIELDS and item:
+                    match usernames:
+                        case []:
+                            username = None
+                        case [str(username)]:
+                            pass
+                        case _:
+                            raise BackendError('Unsupported request.')
                     self.notify('read ' + field, item, pid)
-                    data = self.backend.request('GET', f'/object/{field}/{self.resolve(item)}')
+                    data = self.backend.request('GET', f'/object/{field}/{self.resolve(item, username)}')
                     value = data['data'].encode()
                 case ['fill', str(item)] if item:
                     self.notify('fill login', item, pid)
@@ -339,20 +354,24 @@ def sync():
 
 
 @cli.command('list')
-@click.argument('query', required=False, default='')
+@click.argument('query', nargs=-1)
 def list_items(query):
-    """List UUID, name and username; optionally filter by text."""
+    """List UUID, name and username. Every query term must match a column."""
+    terms = tuple(term.casefold() for term in query)
     for row in json.loads(rpc('index')):
-        if any(query.casefold() in field.casefold() for field in row):
+        fields = tuple(field.casefold() for field in row)
+        if all(any(term in field for field in fields) for term in terms):
             click.echo('\t'.join(map(printable, row)))
 
 
 @cli.command()
 @click.argument('field', type=click.Choice(FIELDS))
 @click.argument('item')
-def get(field, item):
-    """Read one field by item name or UUID."""
-    value = rpc('get', field, item)
+@click.argument('username', required=False)
+def get(field, item, username):
+    """Read one field by item name or UUID, optionally matching an exact username."""
+    request = ('get', field, item)
+    value = rpc(*request) if username is None else rpc(*request, username)
     click.echo(value, nl=not value.endswith(b'\n'))
 
 
