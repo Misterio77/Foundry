@@ -1,19 +1,21 @@
 usage() {
   printf '%s\n' \
     'Usage: jjw [name] [-c command | -C | -R]' \
+    '       jjw --list' \
     '' \
-    'Open an interactive shell in a temporary jj workspace, then forget/remove it.' \
+    'Open an interactive shell in a new or existing temporary jjw workspace.' \
+    'The last jjw shell to exit offers integration into its invoking workspace, then removes it.' \
     'Names default to a random adjective-animal pair (e.g. quiet-otter).' \
     '' \
-    '  -c, --command COMMAND  Run a shell command instead; forget/remove on exit' \
-    '  -C, --create          Print the absolute workspace path and retain it' \
-    '  -R, --remove          Integrate and forget/remove a named workspace without prompting' \
+    '  -c, --command COMMAND  Run a command in a new workspace; forget/remove on exit' \
+    '  -C, --create           Print the absolute new workspace path and retain it' \
+    '  -R, --remove           Integrate and remove a named workspace with no active jjw sessions' \
+    '      --list             List temporary workspaces available to enter' \
     '  -h, --help             Show this help' \
     '' \
     'Names must match [a-z][a-z0-9-]*. Options may precede or follow the name.' \
-    '--create, --command, and --remove are mutually exclusive.' \
-    'Without a terminal, use --create or --command; changes stay separate.' \
-    'Use jjw NAME --remove to integrate and clean up a retained workspace.'
+    '--create, --command, --remove, and --list are mutually exclusive.' \
+    'Without a terminal, use --create or --command; changes stay separate.'
 }
 
 fail() {
@@ -31,17 +33,18 @@ while (($#)); do
       exit 0
       ;;
     -c | --command)
-      [[ "$mode" == shell ]] || fail '--command, --create, and --remove may only be specified once and are mutually exclusive'
+      [[ "$mode" == shell ]] || fail 'mode options may only be specified once and are mutually exclusive'
       (($# >= 2)) || fail "$1 requires a command string"
       mode='command'
       command=$2
       shift 2
       ;;
-    -C | --create | -R | --remove)
-      [[ "$mode" == shell ]] || fail '--command, --create, and --remove may only be specified once and are mutually exclusive'
+    -C | --create | -R | --remove | --list)
+      [[ "$mode" == shell ]] || fail 'mode options may only be specified once and are mutually exclusive'
       case "$1" in
         -C | --create) mode=create ;;
         -R | --remove) mode=remove ;;
+        --list) mode=list ;;
       esac
       shift
       ;;
@@ -64,19 +67,51 @@ if [[ "$mode" == shell ]] && [[ ! -t 0 ]]; then
 fi
 
 root=$(jj root)
+workspace_base=$(realpath -m -- "${TMPDIR:-/tmp}/jj-workspaces")
+workspace_dir="$workspace_base/$(basename "$root")"
+workspace_names=$(jj --ignore-working-copy --color=never --no-pager workspace list -T 'name ++ "\n"')
+
+workspace_root() {
+  jj -R "$root" --ignore-working-copy workspace root --name "$1"
+}
+
+enterable_path() {
+  local path
+  [[ "$1" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+  path=$(workspace_root "$1" 2>/dev/null) || return 1
+  [[ "$path" != "$root" && "$(dirname "$(dirname "$path")")" == "$workspace_base" &&
+    "${path##*/}" == "$1" && -d "$path/.jj" && "$(realpath -e -- "$path")" == "$path" ]] || return 1
+  printf '%s\n' "$path"
+}
+
+if [[ "$mode" == list ]]; then
+  [[ -z "$workspace_name" ]] || fail '--list does not take a workspace name'
+  while IFS= read -r name; do
+    if enterable_path "$name" >/dev/null; then
+      printf '%s\n' "$name"
+    fi
+  done <<< "$workspace_names"
+  exit 0
+fi
+
 relative_dir=$(realpath --relative-to="$root" .)
 invoking_change=$(jj -R "$root" log --no-graph -r @ -T change_id)
-workspace_dir=$(realpath -m -- "${TMPDIR:-/tmp}/jj-workspaces/$(basename "$root")")
-workspace_names=$(jj -R "$root" workspace list -T 'name ++ "\n"')
+workspace_path=
+
+name_registered() {
+  [[ $'\n'"$workspace_names"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
 
 name_taken() {
-  [[ -e "$workspace_dir/$1" || -L "$workspace_dir/$1" ||
-    $'\n'"$workspace_names"$'\n' == *$'\n'"$1"$'\n'* ]]
+  [[ -e "$workspace_dir/$1" || -L "$workspace_dir/$1" ]] || name_registered "$1"
 }
 
 if [[ "$mode" == remove ]]; then
-  workspace_path=$(jj -R "$root" workspace root --name "$workspace_name")
+  workspace_path=$(workspace_root "$workspace_name")
   [[ "$workspace_path" != "$root" ]] || fail 'cannot remove the invoking workspace'
+elif [[ "$mode" == shell && -n "$workspace_name" ]] && name_registered "$workspace_name"; then
+  workspace_path=$(enterable_path "$workspace_name") || fail "not an enterable jjw workspace: $workspace_name"
+  [[ -d "$workspace_path/$relative_dir" ]] || relative_dir=.
 elif [[ -n "$workspace_name" ]]; then
   ! name_taken "$workspace_name" || fail "workspace name or path already exists: $workspace_name"
 else
@@ -90,20 +125,43 @@ else
   done
   ! name_taken "$workspace_name" || fail 'could not find an unused workspace name; specify one explicitly'
 fi
-shell_status=0
-if [[ "$mode" != remove ]]; then
+if [[ -z "$workspace_path" ]]; then
   workspace_path="$workspace_dir/$workspace_name"
-
   mkdir -p "$workspace_dir"
   jj -R "$root" workspace add "$workspace_path" --name "$workspace_name" >&2
+fi
 
-  if [[ "$mode" == create ]]; then
-    printf '%s\n' "$workspace_path"
-    exit 0
-  fi
+if [[ "$mode" == create ]]; then
+  printf '%s\n' "$workspace_path"
+  exit 0
+fi
 
+exec {workspace_fd}<"$workspace_path"
+
+workspace_still_exists() {
+  [[ "$workspace_path" -ef "/proc/self/fd/$workspace_fd" &&
+    "$(workspace_root "$workspace_name" 2>/dev/null)" == "$workspace_path" ]]
+}
+
+lock_for_cleanup() {
+  local status
+  flock --exclusive --nonblock --conflict-exit-code 75 "$workspace_fd" || {
+    status=$?
+    [[ "$status" == 75 ]] || fail "could not lock workspace $workspace_name"
+    return 1
+  }
+}
+
+shell_status=0
+if [[ "$mode" == remove ]]; then
+  lock_for_cleanup || fail "workspace has an active session or cleanup: $workspace_name"
+  workspace_still_exists || fail "workspace no longer exists: $workspace_name"
+else
+  flock --shared "$workspace_fd"
+  workspace_still_exists || fail "workspace no longer exists: $workspace_name"
   printf 'jjw: entering %s (%s)\n' "$workspace_name" "$workspace_path" >&2
   (
+    exec {workspace_fd}<&-
     cd "$workspace_path/$relative_dir" || exit 1
     if [[ "$mode" == command ]]; then
       "${SHELL:-bash}" -c "$command"
@@ -111,6 +169,12 @@ if [[ "$mode" != remove ]]; then
       "${SHELL:-bash}" -i
     fi
   ) || shell_status=$?
+
+  # Drop our lease before competing for cleanup; another session may still be open.
+  flock --unlock "$workspace_fd"
+  if ! lock_for_cleanup || ! workspace_still_exists; then
+    exit "$shell_status"
+  fi
 fi
 
 # Snapshot the workspace, then account for concurrent changes to the invoking workspace.

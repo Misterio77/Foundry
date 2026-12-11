@@ -5,7 +5,7 @@
 }: let
   jjw = pkgs.writeShellApplication {
     name = "jjw";
-    runtimeInputs = [pkgs.jujutsu];
+    runtimeInputs = [pkgs.jujutsu pkgs.util-linux];
     text = builtins.readFile ./jjw.sh;
   };
 in {
@@ -61,6 +61,11 @@ in {
       };
     };
   };
+
+  xdg.configFile."fish/completions/jjw.fish".text = ''
+    complete -c jjw -f
+    complete -c jjw -n 'not __fish_seen_argument -s C -l create -s c -l command' -a '(jjw --list 2>/dev/null)'
+  '';
 
   home.packages = [
     jjw
