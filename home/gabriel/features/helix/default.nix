@@ -77,6 +77,10 @@ in {
     };
     themes."nix-${hash}" = import ./theme.nix {inherit colorscheme;};
   };
+  xdg.mimeApps = {
+    associations.added."text/markdown" = ["Helix.desktop"];
+    defaultApplications."text/markdown" = ["Helix.desktop"];
+  };
   xdg.configFile."helix/runtime/grammars/todomd.so".source = "${pkgs.tree-sitter-todomd}/lib/todomd.so";
   xdg.configFile."helix/runtime/queries/todomd".source = "${pkgs.tree-sitter-todomd}/queries";
   xdg.configFile."helix/config.toml".onChange = ''
