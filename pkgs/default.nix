@@ -39,6 +39,7 @@ in {
   tmux-picker = pkgs.callPackage ./tmux-picker {};
   xpo = pkgs.callPackage ./xpo {};
   clip-notify = pkgs.callPackage ./clip-notify {};
+  clip-unwrap = pkgs.callPackage ./clip-unwrap {};
   overleaf-sync = pkgs.callPackage ./overleaf-sync {};
 
   # My slightly customized plymouth theme, just makes the blue outline white

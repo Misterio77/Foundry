@@ -56,6 +56,7 @@
         if config.services.bw-agent.enable
         then lib.getExe config.services.bw-agent.package
         else null;
+      clipUnwrap = lib.getExe pkgs.clip-unwrap;
       cliphist =
         if config.services.cliphist.enable
         then lib.getExe config.services.cliphist.package

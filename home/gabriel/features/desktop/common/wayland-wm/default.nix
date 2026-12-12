@@ -16,6 +16,7 @@
 
   xdg.mimeApps.enable = true;
   home.packages = with pkgs; [
+    clip-unwrap
     wf-recorder
     wl-clipboard
   ];

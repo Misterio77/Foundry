@@ -124,6 +124,7 @@ if cmd.bwctl then
   hl.bind("SUPER + SHIFT + semicolon", dsp.exec_cmd(cmd.bwctl .. " fill"))
 end
 
+hl.bind("SUPER + SHIFT + c", dsp.exec_cmd(cmd.clipUnwrap))
 if cmd.cliphist and cmd.wofi then
   hl.bind(
     "SUPER + c",
