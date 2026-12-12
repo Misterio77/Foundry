@@ -16,6 +16,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import click
+from click.shell_completion import BashComplete, CompletionItem, FishComplete, add_completion_class
 
 from bwbackend import Backend, BackendError, BackendLost
 
@@ -110,15 +111,10 @@ class Vault:
         return self.index
 
     def resolve(self, item, username=None):
-        try:
-            item_id = str(UUID(item))
-        except ValueError:
-            item_id = None
+        item_id = normalized_uuid(item)
         if item_id and username is None:
             return item_id
-        matches = [uid for uid, name, user in self.catalog()
-                   if (uid == item_id if item_id else name.casefold() == item.casefold())
-                   and (username is None or user == username)]
+        matches = [uid for uid, _, _ in matching_items(self.catalog(), item, item_id, username)]
         if len(matches) > 1:
             if username is None:
                 raise BackendError('Ambiguous item name. Use the UUID from bwctl list.')
@@ -353,21 +349,73 @@ def sync():
     rpc('sync')
 
 
-@cli.command('list')
-@click.argument('query', nargs=-1)
-def list_items(query):
-    """List UUID, name and username. Every query term must match a column."""
+def normalized_uuid(item):
+    try:
+        return str(UUID(item))
+    except ValueError:
+        return None
+
+
+def matching_items(rows, item, item_id, username=None):
+    item_name = item.casefold()
+    for uid, name, user in rows:
+        matches = uid == item_id if item_id else name.casefold() == item_name
+        if matches and (username is None or user == username):
+            yield uid, name, user
+
+
+def search_items(rows, query):
     terms = tuple(term.casefold() for term in query)
-    for row in json.loads(rpc('index')):
+    for row in rows:
         fields = tuple(field.casefold() for field in row)
         if all(any(term in field for field in fields) for term in terms):
-            click.echo('\t'.join(map(printable, row)))
+            yield row
+
+
+def completion_index():
+    try:
+        return json.loads(rpc('index'))
+    except click.ClickException:
+        return []
+
+
+def completions(values, incomplete):
+    prefix = incomplete.casefold()
+    # Shell completion protocols reserve tabs and newlines as delimiters.
+    matches = {value for value in values if value.isprintable() and value.casefold().startswith(prefix)}
+    return [CompletionItem(value) for value in sorted(matches, key=lambda value: (value.casefold(), value))]
+
+
+def complete_item(ctx, param, incomplete):
+    return completions((name for _, name, _ in completion_index()), incomplete)
+
+
+def complete_username(ctx, param, incomplete):
+    item = ctx.params['item']
+    rows = matching_items(completion_index(), item, normalized_uuid(item))
+    return completions((user for _, _, user in rows), incomplete)
+
+
+def complete_query(ctx, param, incomplete):
+    query = ctx.params.get('query') or ()
+    used = {term.casefold() for term in query}
+    rows = search_items(completion_index(), query)
+    return completions((value for _, name, user in rows for value in (name, user)
+                        if value.casefold() not in used), incomplete)
+
+
+@cli.command('list')
+@click.argument('query', nargs=-1, shell_complete=complete_query)
+def list_items(query):
+    """List UUID, name and username. Every query term must match a column."""
+    for row in search_items(json.loads(rpc('index')), query):
+        click.echo('\t'.join(map(printable, row)))
 
 
 @cli.command()
 @click.argument('field', type=click.Choice(FIELDS))
-@click.argument('item')
-@click.argument('username', required=False)
+@click.argument('item', shell_complete=complete_item)
+@click.argument('username', required=False, shell_complete=complete_username)
 def get(field, item, username):
     """Read one field by item name or UUID, optionally matching an exact username."""
     request = ('get', field, item)
@@ -399,6 +447,22 @@ def menu(action):
 
 
 cli.command('serve', hidden=True)(serve)
+
+
+# Preserve literal vault labels and let Readline quote names with spaces.
+@add_completion_class
+class VaultBashComplete(BashComplete):
+    source_template = (BashComplete.source_template
+                       .replace('read type value', 'read -r type value')
+                       .replace('COMPREPLY+=($value)', 'COMPREPLY+=("$value")')
+                       .replace('complete -o nosort', 'complete -o nosort -o filenames'))
+
+
+@add_completion_class
+class VaultFishComplete(FishComplete):
+    source_template = (FishComplete.source_template
+                       .replace('string split ","', 'string split --max 1 ","')
+                       .replace('echo $metadata[2]', 'printf "%%s\\n" $metadata[2]'))
 
 
 def main():

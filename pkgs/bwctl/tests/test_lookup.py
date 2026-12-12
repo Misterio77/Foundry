@@ -1,6 +1,7 @@
 import json
 from unittest.mock import Mock
 
+import click
 from click.testing import CliRunner
 import pytest
 
@@ -65,3 +66,36 @@ def test_list_requires_every_term(monkeypatch, terms, expected):
     result = CliRunner().invoke(bwctl.cli, ['list', *terms])
     assert result.exit_code == 0, result.output
     assert result.output.splitlines() == ['\t'.join(row) for row in expected]
+
+
+@pytest.mark.parametrize('words,cursor,expected', [
+    ('bwctl get password ex', 3, ['Example Work', 'Example.com']),
+    ('bwctl get password example.com a', 4, ['Alice']),
+    ('bwctl get password example.com', 4, ['Alice', 'Bob']),
+    (f'bwctl get password {BOB}', 4, ['Bob']),
+    ('bwctl get password Example\\ Work', 4, ['Work, Alice']),
+    ('bwctl get password missing', 4, []),
+    ('bwctl list', 2, ['Alice', 'Bob', 'Example Work', 'Example.com', 'Other', 'Work, Alice']),
+    ('bwctl list example', 3, ['Alice', 'Bob', 'Example Work', 'Example.com', 'Work, Alice']),
+    ('bwctl list example.com a', 3, ['Alice']),
+    ('bwctl list ALICE example.c', 3, ['Example.com']),
+])
+def test_shell_completion(monkeypatch, words, cursor, expected):
+    rows = ITEMS + [('work', 'Example Work', 'Work, Alice'), ('invalid', 'Example\nWork', '\t')]
+    rpc = Mock(return_value=json.dumps(rows).encode())
+    monkeypatch.setattr(bwctl, 'rpc', rpc)
+    result = CliRunner().invoke(bwctl.cli, prog_name='bwctl', env={
+        '_BWCTL_COMPLETE': 'bash_complete', 'COMP_WORDS': words, 'COMP_CWORD': str(cursor),
+    })
+    assert result.exit_code == 0, result.output
+    assert result.output.rstrip('\n').splitlines() == [f'plain,{value}' for value in expected]
+    rpc.assert_called_once_with('index')
+
+
+def test_shell_completion_keeps_quiet_when_locked(monkeypatch):
+    monkeypatch.setattr(bwctl, 'rpc', Mock(side_effect=click.ClickException('Vault locked.')))
+    result = CliRunner().invoke(bwctl.cli, prog_name='bwctl', env={
+        '_BWCTL_COMPLETE': 'fish_complete', 'COMP_WORDS': 'bwctl list', 'COMP_CWORD': '',
+    })
+    assert result.exit_code == 0, result.output
+    assert not result.output.strip()
