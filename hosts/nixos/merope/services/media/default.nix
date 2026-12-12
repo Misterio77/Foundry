@@ -10,6 +10,7 @@
     ./prowlarr.nix
     ./flaresolverr.nix
     ./recyclarr.nix
+    ./recyclarr-pt-br.nix
     ./deluge.nix
     ./sabnzbd.nix
     ./jellyseerr.nix

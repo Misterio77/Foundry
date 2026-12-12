@@ -6,8 +6,7 @@
         api_key._secret = config.sops.secrets.sonarr-key.path;
         base_url = "http://localhost:${toString config.services.sonarr.settings.server.port}";
         delete_old_custom_formats = true;
-        replace_existing_custom_formats = true;
-        quality_definitions = {
+        quality_definition = {
           # Use anime quality definition (i.e. prefer smaller sizes)
           type = "anime";
         };
@@ -23,12 +22,18 @@
             min_format_score = 0;
             quality_sort = "top";
             qualities = [
-              { name = "WEB 1080p"; qualities = [ "WEBDL-1080p" "WEBRip-1080p" ]; }
-              { name = "Bluray-1080p"; }
-              { name = "HDTV-1080p"; }
-              { name = "WEB 720p"; qualities = [ "WEBDL-720p" "WEBRip-720p" ]; }
-              { name = "Bluray-720p"; }
-              { name = "HDTV-720p"; }
+              {
+                name = "WEB 1080p";
+                qualities = ["WEBDL-1080p" "WEBRip-1080p"];
+              }
+              {name = "Bluray-1080p";}
+              {name = "HDTV-1080p";}
+              {
+                name = "WEB 720p";
+                qualities = ["WEBDL-720p" "WEBRip-720p"];
+              }
+              {name = "Bluray-720p";}
+              {name = "HDTV-720p";}
             ];
           }
           {
@@ -43,20 +48,32 @@
             quality_sort = "top";
             score_set = "anime-sonarr";
             qualities = [
-              { name = "Bluray-1080p"; qualities = [ "Bluray-1080p Remux" "Bluray-1080p" ]; }
-              { name = "WEB 1080p"; qualities = [ "WEBDL-1080p" "WEBRip-1080p" "HDTV-1080p" ]; }
-              { name = "Bluray-720p"; }
-              { name = "WEB 720p"; qualities = [ "WEBDL-720p" "WEBRip-720p" "HDTV-720p" ]; }
-              { name = "Bluray-480p"; }
-              { name = "WEB 480p"; qualities = [ "WEBDL-480p" "WEBRip-480p" ]; }
-              { name = "DVD"; }
-              { name = "SDTV"; }
+              {
+                name = "Bluray-1080p";
+                qualities = ["Bluray-1080p Remux" "Bluray-1080p"];
+              }
+              {
+                name = "WEB 1080p";
+                qualities = ["WEBDL-1080p" "WEBRip-1080p" "HDTV-1080p"];
+              }
+              {name = "Bluray-720p";}
+              {
+                name = "WEB 720p";
+                qualities = ["WEBDL-720p" "WEBRip-720p" "HDTV-720p"];
+              }
+              {name = "Bluray-480p";}
+              {
+                name = "WEB 480p";
+                qualities = ["WEBDL-480p" "WEBRip-480p"];
+              }
+              {name = "DVD";}
+              {name = "SDTV";}
             ];
           }
         ];
         custom_formats = [
           {
-            assign_scores_to = [{ name = "WEB-1080p"; }];
+            assign_scores_to = [{name = "WEB-1080p";}];
             trash_ids = [
               # Unwanted
               "85c61753df5da1fb2aab6f2a47426b09" # BR-DISK
@@ -96,7 +113,7 @@
             ];
           }
           {
-            assign_scores_to = [{ name = "Remux-1080p - Anime"; }];
+            assign_scores_to = [{name = "Remux-1080p - Anime";}];
             trash_ids = [
               # Anime CF/Scoring
               "949c16fe0a8147f50ba82cc2df9411c9" # Anime BD Tier 01 (Top SeaDex Muxers)
@@ -150,8 +167,7 @@
         api_key._secret = config.sops.secrets.radarr-key.path;
         base_url = "http://localhost:${toString config.services.radarr.settings.server.port}";
         delete_old_custom_formats = true;
-        replace_existing_custom_formats = true;
-        quality_definitions = {
+        quality_definition = {
           # Use anime quality definition (i.e. prefer smaller sizes)
           type = "anime";
         };
@@ -168,15 +184,27 @@
             score_set = "anime-radarr";
             quality_sort = "top";
             qualities = [
-              { name = "Remux-1080p"; qualities = [ "Bluray-1080p" "Remux-1080p" ]; }
-              { name = "WEB 1080p"; qualities = [ "WEBDL-1080p" "WEBRip-1080p" "HDTV-1080p" ]; }
-              { name = "Bluray-720p"; }
-              { name = "WEB 720p"; qualities = [ "WEBDL-720p" "WEBRip-720p" "HDTV-720p" ]; }
-              { name = "Bluray-576p"; }
-              { name = "Bluray-480p"; }
-              { name = "WEB 480p"; qualities = [ "WEBDL-480p" "WEBRip-480p" ]; }
-              { name = "DVD"; }
-              { name = "SDTV"; }
+              {
+                name = "Remux-1080p";
+                qualities = ["Bluray-1080p" "Remux-1080p"];
+              }
+              {
+                name = "WEB 1080p";
+                qualities = ["WEBDL-1080p" "WEBRip-1080p" "HDTV-1080p"];
+              }
+              {name = "Bluray-720p";}
+              {
+                name = "WEB 720p";
+                qualities = ["WEBDL-720p" "WEBRip-720p" "HDTV-720p"];
+              }
+              {name = "Bluray-576p";}
+              {name = "Bluray-480p";}
+              {
+                name = "WEB 480p";
+                qualities = ["WEBDL-480p" "WEBRip-480p"];
+              }
+              {name = "DVD";}
+              {name = "SDTV";}
             ];
           }
           {
@@ -190,9 +218,12 @@
             min_format_score = 0;
             quality_sort = "top";
             qualities = [
-              { name = "Bluray-1080p"; }
-              { name = "WEB 1080p"; qualities = [ "WEBDL-1080p" "WEBRip-1080p" ]; }
-              { name = "Bluray-720p"; }
+              {name = "Bluray-1080p";}
+              {
+                name = "WEB 1080p";
+                qualities = ["WEBDL-1080p" "WEBRip-1080p"];
+              }
+              {name = "Bluray-720p";}
             ];
           }
           {
@@ -208,14 +239,17 @@
             score_set = "french-multi-vf";
             quality_sort = "top";
             qualities = [
-              { name = "Bluray|WEB 1080p"; qualities = [ "Bluray-1080p" "WEBDL-1080p" "WEBRip-1080p" ]; }
-              { name = "Bluray-720p"; }
+              {
+                name = "Bluray|WEB 1080p";
+                qualities = ["Bluray-1080p" "WEBDL-1080p" "WEBRip-1080p"];
+              }
+              {name = "Bluray-720p";}
             ];
           }
         ];
         custom_formats = [
           {
-            assign_scores_to = [{ name = "Remux-1080p - Anime"; }];
+            assign_scores_to = [{name = "Remux-1080p - Anime";}];
             trash_ids = [
               # Anime CF/Scoring
               "fb3ccc5d5cc8f77c9055d4cb4561dded" # Anime BD Tier 01 (Top SeaDex Muxers)
@@ -254,7 +288,7 @@
             ];
           }
           {
-            assign_scores_to = [{ name = "HD Bluray + WEB"; }];
+            assign_scores_to = [{name = "HD Bluray + WEB";}];
             trash_ids = [
               # HQ Release Groups
               "ed27ebfef2f323e964fb1f61391bcb35" # HD Bluray Tier 01
@@ -285,7 +319,7 @@
             ];
           }
           {
-            assign_scores_to = [{ name = "HD Bluray + WEB"; }];
+            assign_scores_to = [{name = "HD Bluray + WEB";}];
             trash_ids = [
               # Streaming Services
               "b3b3a6ac74ecbd56bcdbefa4799fb9df" # AMZN
@@ -303,7 +337,7 @@
             ];
           }
           {
-            assign_scores_to = [{ name = "FR-MULTi-VF-HD"; }];
+            assign_scores_to = [{name = "FR-MULTi-VF-HD";}];
             trash_ids = [
               # Language CFs
               "d6e9318c875905d6cfb5bee961afcea9" # Language: Not Original
@@ -337,7 +371,12 @@
             ];
           }
           {
-            assign_scores_to = [{ name = "FR-MULTi-VF-HD"; score = 0; }];
+            assign_scores_to = [
+              {
+                name = "FR-MULTi-VF-HD";
+                score = 0;
+              }
+            ];
             trash_ids = [
               # Streaming Services
               "b3b3a6ac74ecbd56bcdbefa4799fb9df" # AMZN
@@ -366,7 +405,7 @@
       group = config.services.recyclarr.group;
     };
     radarr-key = {
-      sopsFile  = ../../secrets.yaml;
+      sopsFile = ../../secrets.yaml;
       owner = config.services.recyclarr.user;
       group = config.services.recyclarr.group;
     };
