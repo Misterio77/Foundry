@@ -34,6 +34,11 @@
         name = "Aurelia";
         compatTool = "proton_9";
       };
+      "1245620" = {
+        name = "Elden Ring";
+        # Remove the 16:9 bars on a temporary game copy; the patched launch is offline.
+        wrappers = ["${pkgs.er-patcher}/bin/er-patcher" "--ultrawide" "--"];
+      };
       "1455840" = {
         name = "Dorfromantik";
         compatTool = "proton_10";
