@@ -45,6 +45,10 @@ Talk and re-verification are usually the real output bloat, not answer length.
 - Batch VCS inspection: one `jj log`/`git status` per decision, not per file.
 - Commit messages: the subject carries the change; the body holds context that
   isn't in the diff. Never a file-by-file changelog.
+- Avoid accumulating cruft or retelling history in AGENTS.md files, comments,
+  or other prose. Always ensure prose reflects the latest state, and keep
+  historical context in dated agent notes (in repos that have them) or not at
+  all.
 
 ## End of session
 
