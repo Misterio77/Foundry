@@ -72,7 +72,7 @@ in {
       sopsFile = ../../../../common/secrets.yaml;
       owner = "gabriel";
     };
-    deepseek_api_key = {
+    openrouter_api_key = {
       sopsFile = ../../../../common/secrets.yaml;
       owner = "gabriel";
     };

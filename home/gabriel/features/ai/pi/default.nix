@@ -1,8 +1,10 @@
 {
   lib,
+  osConfig ? {},
   pkgs,
   ...
 }: let
+  openrouterKeyPath = osConfig.sops.secrets.openrouter_api_key.path or null;
   customExtensions = pkgs.buildPiPackage {
     pname = "extensions";
     version = "unstable";
@@ -28,12 +30,15 @@ in {
         "openai/gpt-6.2-sol"
         "openai/gpt-6.1-terra"
         "openai/gpt-6-luna"
-        "deepseek/flash"
+        "openrouter/~deepseek/deepseek-flash-latest"
       ];
       skills = [../common/skills];
       prompts = [./prompts];
       extensions = [customExtensions];
       enableInstallTelemetry = false;
+    };
+    models = lib.mkIf (openrouterKeyPath != null) {
+      providers.openrouter.apiKey = "!cat ${openrouterKeyPath}";
     };
     keybindings = {
       "app.editor.external" = ["alt+e"];
