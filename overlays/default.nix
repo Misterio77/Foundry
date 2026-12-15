@@ -26,10 +26,7 @@ in {
 
   # Adds my custom packages
   additions = final: prev:
-    import ../pkgs {
-      inherit inputs;
-      pkgs = final;
-    }
+    import ../pkgs {pkgs = final;}
     // {
       formats = (prev.formats or {}) // import ../pkgs/formats {pkgs = final;};
     };

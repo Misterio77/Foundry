@@ -4,59 +4,68 @@
   fetchurl,
   buildFHSEnv,
   copyDesktopItems,
-  dpkg,
+  appimageTools,
+  alsa-lib,
+  at-spi2-core,
   makeDesktopItem,
   makeWrapper,
   cairo,
   gdk-pixbuf,
   glib,
-  gtk2,
   libcap,
   libglvnd,
   libnotify,
+  libpulseaudio,
   libsecret,
   libsm,
   libx11,
+  libxcomposite,
+  libxcursor,
+  libxdamage,
   libxext,
+  libxfixes,
   libxi,
+  libxinerama,
+  libxkbcommon,
+  libxrandr,
+  libxrender,
   libxxf86vm,
-  openssl_1_1,
   pango,
   SDL2,
   sdl3,
+  wayland,
   zlib,
 }: let
-  version = "2.2.12";
+  version = "unstable-2026-12-11";
+  extracted = appimageTools.extract {
+    pname = "runescape";
+    inherit version;
+    src = fetchurl {
+      url = "https://files.publishing.production.jxp.jagex.com/v2/games/linux/x86_64/RuneScape.AppImage";
+      hash = "sha256-7WCAOgnEijCpT3GfQsF4gqwLoVnHHfdIZ2O2ZfgdAOo=";
+    };
+  };
 
   client = stdenvNoCC.mkDerivation {
     pname = "runescape-unwrapped";
     inherit version;
-
-    src = fetchurl {
-      url = "https://content.runescape.com/downloads/ubuntu/pool/non-free/r/runescape-launcher/runescape-launcher_${version}_amd64.deb";
-      hash = "sha256-Z233kkOhC6z0Bp7ACpIlzfZbXepZOUibOfj9D6A7E5Q=";
-    };
+    dontUnpack = true;
 
     nativeBuildInputs = [
       copyDesktopItems
-      dpkg
       makeWrapper
     ];
-
-    unpackPhase = ''
-      runHook preUnpack
-      dpkg-deb --extract $src .
-      runHook postUnpack
-    '';
 
     installPhase = ''
       runHook preInstall
 
-      install -Dm755 usr/share/games/runescape-launcher/runescape $out/libexec/runescape
       mkdir -p $out/share
-      cp -r usr/share/icons $out/share/icons
+      ln -s ${extracted}/usr/share/icons $out/share/icons
 
-      makeWrapper $out/libexec/runescape $out/bin/runescape \
+      # The launcher downloads a second AppImage (rs2client) whose bundled SDL2 crackles.
+      makeWrapper ${extracted}/usr/bin/runescape $out/bin/runescape \
+        --set APPIMAGE_EXTRACT_AND_RUN 1 \
+        --prefix LD_LIBRARY_PATH : ${lib.getLib SDL2}/lib \
         --add-flags "--configURI https://www.runescape.com/k=5/l=0/jav_config.ws" \
         --set SDL_VIDEODRIVER x11 \
         --set SDL_VIDEO_X11_WMCLASS RuneScape \
@@ -85,23 +94,33 @@ in
 
     targetPkgs = _: [
       client
+      alsa-lib
       cairo
       gdk-pixbuf
       glib
-      gtk2
+      at-spi2-core
       libcap
       libglvnd
       libnotify
+      libpulseaudio
       libsecret
       libsm
       libx11
+      libxcomposite
+      libxcursor
+      libxdamage
       libxext
+      libxfixes
       libxi
+      libxinerama
+      libxkbcommon
+      libxrandr
+      libxrender
       libxxf86vm
-      openssl_1_1
       pango
       SDL2
       sdl3
+      wayland
       zlib
     ];
 

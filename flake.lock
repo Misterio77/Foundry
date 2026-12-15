@@ -526,22 +526,6 @@
         "type": "github"
       }
     },
-    "nixpkgs-runescape": {
-      "locked": {
-        "lastModified": 1793633738,
-        "narHash": "sha256-tItrb9M8eYA6WhFgmT9tpGKueri3+wRuVA952o/2xSU=",
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "rev": "7dcdd87373d72e7a2173e4db02e20d3d7f495cfd",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nixos",
-        "ref": "nixos-26.05",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
     "nixpkgs_2": {
       "locked": {
         "lastModified": 1793540411,
@@ -645,7 +629,6 @@
         "nixbot": "nixbot",
         "nixos-mailserver": "nixos-mailserver",
         "nixpkgs": "nixpkgs_2",
-        "nixpkgs-runescape": "nixpkgs-runescape",
         "sops-nix": "sops-nix",
         "steam-config-nix": "steam-config-nix",
         "systems": "systems_4"

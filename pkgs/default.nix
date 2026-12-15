@@ -1,12 +1,4 @@
-{
-  inputs,
-  pkgs,
-}: let
-  runescapePkgs = import inputs.nixpkgs-runescape {
-    inherit (pkgs.stdenv.hostPlatform) system;
-    config.permittedInsecurePackages = ["openssl-1.1.1w"];
-  };
-in {
+{pkgs}: {
   # Packages with an actual (external) source
   codex-imagegen-cli = pkgs.callPackage ./codex-imagegen-cli {};
   jj-hunk-tool = pkgs.callPackage ./jj-hunk-tool {};
@@ -20,9 +12,7 @@ in {
   sekiro-fps-unlock-and-more-native = pkgs.callPackage ./sekiro-fps-unlock-and-more-native {};
   materia-theme = pkgs.callPackage ./materia-theme {};
   hyprbars = pkgs.callPackage ./hyprbars {};
-  runescape = pkgs.callPackage ./runescape {
-    inherit (runescapePkgs) gtk2 openssl_1_1;
-  };
+  runescape = pkgs.callPackage ./runescape {};
 
   # Foundry projects
   website = pkgs.callPackage ../projects/website {};
