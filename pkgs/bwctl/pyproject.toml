@@ -13,4 +13,4 @@ bwctl = "bwctl:main"
 bwctl-qute-context = "bwmenu:qute_helper"
 
 [tool.setuptools]
-py-modules = ["bwctl", "bwbackend", "bwmenu", "bwhardware"]
+py-modules = ["bwctl", "bwbackend", "bwedit", "bwmenu", "bwhardware"]

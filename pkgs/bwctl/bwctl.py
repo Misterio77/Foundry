@@ -88,14 +88,7 @@ class Vault:
         item_id = normalized_uuid(item)
         if item_id and username is None:
             return item_id
-        matches = [uid for uid, _, _ in matching_items(self.catalog(), item, item_id, username)]
-        if len(matches) > 1:
-            if username is None:
-                raise BackendError('Ambiguous item name. Use the UUID from bwctl list.')
-            raise BackendError('Ambiguous item name and username. Use the UUID from bwctl list.')
-        if not matches and username is not None:
-            raise BackendError('No item matches that name or UUID and username.')
-        return matches[0] if matches else item
+        return unique_item(self.catalog(), item, username) or item
 
     def handle(self, request, pid):
         self.expire()
@@ -248,6 +241,10 @@ class NativeCommand(click.Command):
         return []
 
 
+def run_bw(args, data=b''):
+    return rpc('bw', os.getcwd(), base64.b64encode(data).decode(), *args)
+
+
 @cli.command('bw', cls=NativeCommand)
 def native(args):
     """Run bw in the agent session, including commands that modify or export the vault."""
@@ -266,7 +263,7 @@ def native(args):
     data = b''
     if verb in ('create', 'edit', 'encode', 'move', 'share', 'send') and not sys.stdin.isatty():
         data = sys.stdin.buffer.read(MAX_FRAME)
-    result = rpc('bw', os.getcwd(), base64.b64encode(data).decode(), *args)
+    result = run_bw(args, data)
     sys.stdout.buffer.write(base64.b64decode(result['stdout']))
     sys.stderr.buffer.write(base64.b64decode(result['stderr']))
     sys.exit(result['exit'])
@@ -364,6 +361,17 @@ def matching_items(rows, item, item_id, username=None):
             yield uid, name, user
 
 
+def unique_item(rows, item, username):
+    matches = [uid for uid, _, _ in matching_items(rows, item, normalized_uuid(item), username)]
+    if len(matches) > 1:
+        if username is None:
+            raise BackendError('Ambiguous item name. Use the UUID from bwctl list.')
+        raise BackendError('Ambiguous item name and username. Use the UUID from bwctl list.')
+    if not matches and username is not None:
+        raise BackendError('No item matches that name or UUID and username.')
+    return matches[0] if matches else None
+
+
 def search_items(rows, query):
     terms = tuple(term.casefold() for term in query)
     for row in rows:
@@ -421,6 +429,36 @@ def get(field, item, username):
     request = ('get', field, item)
     value = rpc(*request) if username is None else rpc(*request, username)
     click.echo(value, nl=not value.endswith(b'\n'))
+
+
+@cli.command()
+@click.argument('name', required=False)
+@click.argument('username', required=False)
+@click.option('--type', 'kind', type=click.Choice(['login', 'note', 'card', 'identity']),
+              default='login', show_default=True)
+def create(name, username, kind):
+    """Open a new item in $EDITOR. Save changes to create it and print its UUID."""
+    from bwedit import new_item, write_item
+    if username is not None and kind != 'login':
+        raise click.UsageError('USERNAME is only available for logins.')
+    write_item(new_item(kind, name, username))
+
+
+@cli.command()
+@click.argument('item', shell_complete=complete_item)
+@click.argument('username', required=False, shell_complete=complete_username)
+def edit(item, username):
+    """Edit an exact item name or UUID in $EDITOR, optionally matching a username."""
+    from bwedit import fetch_item, write_item
+    uid = normalized_uuid(item)
+    if not uid or username is not None:
+        try:
+            uid = unique_item(json.loads(rpc('index')), item, username)
+        except BackendError as error:
+            raise click.ClickException(str(error)) from None
+        if not uid:
+            raise click.ClickException('No exact item match. Use the UUID from bwctl list.')
+    write_item(fetch_item(uid))
 
 
 def desktop(action, item=None):
