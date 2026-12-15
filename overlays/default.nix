@@ -376,30 +376,31 @@ in {
     });
 
     pi-coding-agent = prev.pi-coding-agent.overrideAttrs (finalAttrs: oldAttrs: {
-      version = "1.3.0";
+      version = "1.10.0";
       src = final.fetchFromGitHub {
         owner = "earendil-works";
         repo = "pi";
         tag = "v${finalAttrs.version}";
-        hash = "sha256-AsutbwnjiwwLkB5tqLW+1GdGZyLmXsU0W+SNdNhJu7U=";
+        hash = "sha256-ip/MzyjVi29f2MoYCYYPIN3UpeUmAElD2U7D/h5A6KE=";
       };
       npmDeps = final.fetchNpmDeps {
         name = "${finalAttrs.pname}-${finalAttrs.version}-npm-deps";
         inherit (finalAttrs) src;
-        hash = "sha256-+gFyvrhkCsF99oNvs0gBmLXnDW0hWnZI/wFId7UbI6Q=";
+        hash = "sha256-Y9cQ9Ow4hC/nY7fxpDziEPU3BNVZXsWXYHvYQGI7X30=";
       };
       modelData = final.fetchurl {
         url = "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${finalAttrs.version}.tgz";
-        hash = "sha256-U0PhY5vzQ73DNE3zrWwxwFpQtoutB6xrzhCJDUtrimE=";
+        hash = "sha256-9CBEAIPUAZ6VfrqoytZ9gYc8ZmIy8Ii5vE3UrlWNfBE=";
       };
       patches = (oldAttrs.patches or []) ++ [./pi-retry-model-access.patch];
-      # Upstream removed these runtime dependencies in 1.2.0.
       postInstall =
-        final.lib.replaceStrings [
-          "@earendil-works/chord:packages/chord"
-          "@earendil-works/pi-client:packages/client"
-          "@earendil-works/pi-protocol:packages/protocol"
-        ] ["" "" ""]
+        builtins.replaceStrings [
+          "@earendil-works/pi-tui:packages/tui"
+          "-lname '*/packages/*'"
+        ] [
+          "@earendil-works/pi-schema:packages/schema @earendil-works/pi-tui:packages/tui"
+          "\\( -lname '*/packages/*' -o -lname '*/apps/*' \\)"
+        ]
         oldAttrs.postInstall;
     });
 

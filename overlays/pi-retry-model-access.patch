@@ -1,21 +1,21 @@
 diff --git a/packages/ai/src/utils/retry.ts b/packages/ai/src/utils/retry.ts
 --- a/packages/ai/src/utils/retry.ts
 +++ b/packages/ai/src/utils/retry.ts
-@@ -56,6 +56,9 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
+@@ -81,6 +81,9 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
  	// Gateway failure relaying the upstream response stream, sent as an OpenAI
  	// Responses `response.failed` event without an error code (#10920).
  	"unable to forward upstream",
 +	// OpenAI can temporarily fail its access check even for authorized models.
 +	// This arrives without a retryable HTTP status in the error message.
 +	"unable to verify model access right now",
- 
- 	// Network, proxy, and fetch transport failures. This includes OpenAI Codex
- 	// raw-fetch failures such as "upstream connect", "connection refused", and
+ 	// Other gateway upstream failures relayed as `response.failed` error codes (#10920).
+ 	"upstream.?request.?failed",
+ 	"upstream_stream_read_error",
 diff --git a/packages/ai/test/retry.test.ts b/packages/ai/test/retry.test.ts
 --- a/packages/ai/test/retry.test.ts
 +++ b/packages/ai/test/retry.test.ts
-@@ -16,6 +16,20 @@ const azurePeakLoadError =
- 	"The system is currently experiencing high demand and cannot process your request. Your request exceeds the maximum usage size allowed during peak load. For improved capacity reliability, consider switching to Provisioned Throughput.";
+@@ -19,6 +19,20 @@ const codexConnectionLimitError =
+ 	"Codex error: Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue.";
  
  describe("provider retry classification", () => {
 +	it.each([
@@ -32,6 +32,6 @@ diff --git a/packages/ai/test/retry.test.ts b/packages/ai/test/retry.test.ts
 +		expect(isRetryableAssistantError(fauxAssistantMessage("", { stopReason: "error", errorMessage }))).toBe(false);
 +	});
 +
- 	it("matches explicit provider retry guidance", () => {
- 		expect(
- 			isRetryableAssistantError(
+ 	// Regression for #12124: the Codex WebSocket lifetime limit is recoverable on a fresh connection.
+ 	it.each([codexConnectionLimitError, "Codex error: websocket_connection_limit_reached"])(
+ 		"matches the Codex websocket connection lifetime limit: %s",

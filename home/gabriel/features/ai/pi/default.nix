@@ -26,7 +26,7 @@ in {
       defaultProvider = "openai";
       defaultModel = "gpt-6.2-sol";
       enabledModels = [
-        "openai/gpt-6.2-astra"
+        "openai/gpt-6.3-astra"
         "openai/gpt-6.2-sol"
         "openai/gpt-6.1-terra"
         "openai/gpt-6-luna"
