@@ -15,15 +15,19 @@ in {
     views = {
       default = {
         group_by = ["list"];
-        sort_by = ["completed" "priority" "due" "summary"];
+        sort_by = ["completed" "completed-at" "priority" "due" "summary"];
       };
       priority = {
         group_by = ["priority"];
-        sort_by = ["completed" "due" "list" "summary"];
+        sort_by = ["completed" "completed-at" "due" "list" "summary"];
       };
       agenda = {
         group_by = ["due"];
-        sort_by = ["completed" "priority" "list" "summary"];
+        sort_by = ["completed" "completed-at" "priority" "list" "summary"];
+      };
+      chronological = {
+        group_by = [];
+        sort_by = ["completed" "modified-at" "summary"];
       };
     };
     hooks.after_apply = [systemctl "--user" "start" "vdirsyncer-calendar_personal.service"];
