@@ -15,8 +15,16 @@ assert bitwarden-cli.version == "2026.10.1";
     done
     rm "$out/lib/build/bw.js"
     ln -s ${./worker.cjs} "$out/lib/worker.cjs"
-    awk '/yield external_commander_namespaceObject.program.parseAsync\(process.argv\);/ {
-      n++; print "yield require(\"../worker.cjs\")(external_commander_namespaceObject.program, CliUtils, serveConfigurator, external_rxjs_namespaceObject.firstValueFrom);"; next
-    } {print} END {if (n != 1) exit 1}' "$upstream/build/bw.js" > "$out/lib/build/bw.js"
+    awk '
+      {
+        # Repeating auto-unlock rewrites the vault twice per command. Check the live key like bw serve.
+        guard += gsub(/hasUserKey = yield this\.serviceContainer\.unlockService\.unlockWithAutoUnlockKey\(userId\);/,
+                      "hasUserKey = yield this.serviceContainer.keyService.hasUserKey(userId);")
+        dispatch += gsub(/yield external_commander_namespaceObject\.program\.parseAsync\(process\.argv\);/,
+                         "yield require(\"../worker.cjs\")(external_commander_namespaceObject.program, CliUtils, serveConfigurator, external_rxjs_namespaceObject.firstValueFrom);")
+        print
+      }
+      END {if (guard != 1 || dispatch != 1) exit 1}
+    ' "$upstream/build/bw.js" > "$out/lib/build/bw.js"
     makeWrapper ${nodejs_22}/bin/node "$out/bin/bwctl-private-worker" --add-flags "$out/lib/build/bw.js"
   ''
