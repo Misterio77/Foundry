@@ -17,7 +17,7 @@ in {
     xdg.dataFile."dbus-1/services/org.gnome.keyring.SystemPrompter.service".source = "${pkgs.gcr_3}/share/dbus-1/services/org.gnome.keyring.SystemPrompter.service";
     systemd.user.services.bw-agent = {
       Unit = {
-        Description = "Single-item Bitwarden reads for the graphical session";
+        Description = "Bitwarden CLI session agent";
         PartOf = ["graphical-session.target"];
       };
       Service = {

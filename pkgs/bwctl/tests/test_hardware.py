@@ -64,9 +64,8 @@ def test_signed_assertion_requires_both_touch_and_verification(flags, message):
 @pytest.mark.parametrize('method', ['hardware', 'password'])
 def test_stale_prompt_never_unlocks(transition, method):
     vault = Vault()
-    backend = Mock()
-    with patch.object(vault, 'prepare', lambda: setattr(vault, 'backend', backend)):
-        token = vault.handle(['unlock-begin'], 1).decode()
+    vault.backend.check_login = Mock()
+    token = vault.handle(['unlock-begin'], 1).decode()
     if transition == 'lock':
         vault.handle(['lock'], 1)
     elif transition == 'expiry':
@@ -76,20 +75,18 @@ def test_stale_prompt_never_unlocks(transition, method):
     request = ['hardware', token, 'unlock', '00' * 32, ''] if method == 'hardware' else ['unlock', token, 'fixture']
     with pytest.raises(BackendError, match='expired'):
         vault.handle(request, 1)
-    backend.request.assert_not_called()
-    assert vault.backend is None and not vault.unlocked
+    assert not vault.backend.unlocked
 
 
 def test_sdk_failure_locks_partial_session_and_consumes_ticket():
     vault = Vault()
-    backend = Mock()
-    backend.request.side_effect = [BackendError('rejected'), None]
-    with patch.object(vault, 'prepare', lambda: setattr(vault, 'backend', backend)):
-        token = vault.handle(['unlock-begin'], 1).decode()
-        request = ['hardware', token, 'enroll', '00' * 32, 'fixture']
+    vault.backend.check_login = Mock()
+    token = vault.handle(['unlock-begin'], 1).decode()
+    request = ['hardware', token, 'enroll', '00' * 32, 'fixture']
+    with patch.object(vault.backend, 'unlock', side_effect=BackendError('rejected')), \
+            patch.object(vault.backend, 'lock') as lock:
         with pytest.raises(BackendError, match='rejected'):
             vault.handle(request, 1)
-        backend.request.assert_called_with('POST', '/lock')
-        assert vault.backend is None and not vault.unlocked
+        lock.assert_called_once_with()
         with pytest.raises(BackendError, match='expired'):
             vault.handle(request, 1)

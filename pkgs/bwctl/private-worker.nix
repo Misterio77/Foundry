@@ -14,7 +14,9 @@ assert bitwarden-cli.version == "2026.10.1";
       ln -s "$entry" "$out/lib/build/"
     done
     rm "$out/lib/build/bw.js"
-    awk '/router.post\("\/unlock",/ {n++; while ((getline line < "${./hardware-routes.js}") > 0) print line} {print} END {if (n != 1) exit 1}' \
-      "$upstream/build/bw.js" > "$out/lib/build/bw.js"
+    ln -s ${./worker.cjs} "$out/lib/worker.cjs"
+    awk '/yield external_commander_namespaceObject.program.parseAsync\(process.argv\);/ {
+      n++; print "yield require(\"../worker.cjs\")(external_commander_namespaceObject.program, CliUtils, serveConfigurator, external_rxjs_namespaceObject.firstValueFrom);"; next
+    } {print} END {if (n != 1) exit 1}' "$upstream/build/bw.js" > "$out/lib/build/bw.js"
     makeWrapper ${nodejs_22}/bin/node "$out/bin/bwctl-private-worker" --add-flags "$out/lib/build/bw.js"
   ''

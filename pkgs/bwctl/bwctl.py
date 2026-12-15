@@ -1,4 +1,4 @@
-"""Single-item Bitwarden reads for one Linux desktop session."""
+"""Bitwarden CLI and desktop shortcuts for one Linux session."""
 
 import base64
 import getpass
@@ -11,16 +11,15 @@ import signal
 import socket
 import struct
 import subprocess
+import sys
 import time
-from urllib.parse import quote
 from uuid import UUID
 
 import click
 from click.shell_completion import BashComplete, CompletionItem, FishComplete, add_completion_class
 
-from bwbackend import Backend, BackendError, BackendLost
+from bwbackend import Backend, BackendError, MAX_FRAME, PROFILE, command, environment
 
-PROFILE = Path.home() / '.local/share/bw-agent'
 HARDWARE = PROFILE / 'hardware-v1.json'
 FIELDS = ('password', 'username', 'totp', 'uri', 'notes')
 IDLE = 15 * 60
@@ -28,13 +27,6 @@ IDLE = 15 * 60
 
 def socket_path():
     return Path(os.environ['XDG_RUNTIME_DIR']) / 'bw-agent/socket'
-
-
-def environment():
-    env = os.environ.copy()
-    env.pop('BW_SESSION', None)
-    env['BITWARDENCLI_APPDATA_DIR'] = str(PROFILE)
-    return env
 
 
 def printable(value):
@@ -51,62 +43,44 @@ def caller(pid):
 
 class Vault:
     def __init__(self):
-        self.backend = None
-        self.unlocked = False
-        self.deadline = 0
+        self.backend = Backend()
+        self.deadline = None
         self.unlock_ticket = None
         self.index = None
-
-    def drop(self):
-        self.unlock_ticket = None
-        self.unlocked = False
-        self.index = None
-        if self.backend is not None:
-            self.backend.close()
-            self.backend = None
 
     def lock(self):
-        try:
-            if self.unlocked:
-                self.backend.request('POST', '/lock')
-        except (BackendError, BackendLost):
-            # Invalidate persisted unlock material even if the worker died.
-            self.drop()
-            subprocess.run(['bw', 'lock'], env=environment(), stdin=subprocess.DEVNULL,
-                           capture_output=True, check=True, timeout=15)
-        finally:
-            self.drop()
+        self.unlock_ticket = self.deadline = self.index = None
+        if self.backend.unlocked:
+            self.backend.lock()
+        else:
+            self.backend.close()
 
     def expire(self):
-        if self.backend and time.monotonic() >= self.deadline:
+        proc = self.backend.process
+        if (self.deadline is not None and time.monotonic() >= self.deadline) or (proc and proc.poll() is not None):
             self.lock()
 
-    def prepare(self):
-        if self.backend is None:
-            self.backend = Backend(environment())
-            self.deadline = time.monotonic() + 60
+    def unlock(self, token, op, secret, password):
+        self.consume_ticket(token)
         try:
-            state = self.backend.request('GET', '/status')['template']['status']
-        except BackendLost:
-            # bw serve exits before accepting requests when this profile isn't logged in.
-            self.drop()
-            result = subprocess.run(['bw', 'status'], env=environment(), stdin=subprocess.DEVNULL,
-                                    capture_output=True, timeout=15)
-            if result.returncode == 0 and json.loads(result.stdout).get('status') == 'unauthenticated':
-                raise BackendError('The agent has its own profile. Run bwctl login, then bwctl unlock.') from None
+            self.backend.unlock(op, secret, password)
+        except BaseException:
+            self.backend.lock()  # Even a failed SDK operation may have persisted a key.
             raise
-        if state == 'unauthenticated':
-            self.drop()
-            raise BackendError('The agent has its own profile. Run bwctl login, then bwctl unlock.')
+        if op in ('enroll', 'forget'):
+            self.lock()
+        else:
+            self.deadline = time.monotonic() + IDLE
+        return b''
 
     def consume_ticket(self, token):
-        if self.unlocked or not self.unlock_ticket or not secrets.compare_digest(token, self.unlock_ticket):
+        if self.backend.unlocked or not self.unlock_ticket or not secrets.compare_digest(token, self.unlock_ticket):
             raise BackendError('Unlock request expired or canceled; start again.')
         self.unlock_ticket = None
 
     def catalog(self):
         if self.index is None:
-            items = self.backend.request('GET', '/list/object/items')['data']
+            items = self.backend.read('list', 'items')['data']
             self.index = [(i['id'], i['name'], (i.get('login') or {}).get('username') or '') for i in items]
         return self.index
 
@@ -121,82 +95,65 @@ class Vault:
             raise BackendError('Ambiguous item name and username. Use the UUID from bwctl list.')
         if not matches and username is not None:
             raise BackendError('No item matches that name or UUID and username.')
-        return quote(matches[0] if matches else item, safe='')
+        return matches[0] if matches else item
 
     def handle(self, request, pid):
         self.expire()
         try:
-            match request:
-                case ['status']:
-                    if self.backend and self.backend.process.poll() is not None:
-                        self.lock()
-                    return b'unlocked' if self.unlocked else b'locked'
-                case ['lock']:
-                    self.lock()
-                    return b''
-                case ['unlock-begin']:
-                    if self.unlocked:
-                        raise BackendError('The vault is already unlocked.')
-                    self.prepare()
-                    self.deadline = time.monotonic() + 300
-                    self.unlock_ticket = secrets.token_hex(32)
-                    return self.unlock_ticket.encode()
-                case ['hardware', str(token), ('unlock' | 'enroll' | 'forget') as op, str(secret), str(password)]:
-                    self.consume_ticket(token)
-                    try:
-                        self.unlocked = True  # Ensure partial SDK unlocks are locked on failure.
-                        self.backend.request('POST', '/hardware/' + op, {'secret': secret, 'password': password})
-                        if op != 'unlock':
-                            self.lock()
-                        else:
-                            self.deadline = time.monotonic() + IDLE
-                    except BaseException:
-                        self.lock()
-                        raise
-                    return b''
-                case ['unlock', str(token), str(password)] if password and '\n' not in password:
-                    self.consume_ticket(token)
-                    try:
-                        self.unlocked = True  # A lost response doesn't prove the SDK stayed locked.
-                        self.backend.request('POST', '/unlock', {'password': password})
-                    except BaseException:
-                        self.lock()
-                        raise
-                    self.deadline = time.monotonic() + IDLE
-                    return b''
-            if not self.unlocked:
-                raise BackendError('Vault locked. Run bwctl unlock.')
-            match request:
-                case ['index']:
-                    self.notify('browse item names', '', pid)
-                    value = json.dumps(self.catalog()).encode()
-                case ['sync']:
+            return self.dispatch(request, pid)
+        finally:
+            if not self.backend.unlocked:
+                self.index = None
+                if not self.unlock_ticket:
+                    self.deadline = None
+
+    def dispatch(self, request, pid):
+        match request:
+            case ['status']:
+                return b'unlocked' if self.backend.unlocked else b'locked'
+            case ['lock']:
+                self.lock()
+                return b''
+            case ['unlock-begin']:
+                if self.backend.unlocked:
+                    raise BackendError('The vault is already unlocked.')
+                self.backend.check_login()
+                self.deadline = time.monotonic() + 300
+                self.unlock_ticket = secrets.token_hex(32)
+                return self.unlock_ticket.encode()
+            case ['hardware', str(token), ('unlock' | 'enroll' | 'forget') as op, str(secret), str(password)]:
+                return self.unlock(token, op, secret, password)
+            case ['unlock', str(token), str(password)] if password and '\n' not in password:
+                return self.unlock(token, 'password', '', password)
+        if not self.backend.unlocked:
+            raise BackendError('Vault locked. Run bwctl unlock.')
+        match request:
+            case ['bw', str(cwd), str(input_data), *args]:
+                verb = command(args)
+                self.notify('bw', verb, pid)
+                if verb not in ('get', 'list', 'encode', 'generate', 'status', 'help'):
                     self.index = None
-                    self.backend.request('POST', '/sync')
-                    value = b''
-                case ['get', str(field), str(item), *usernames] if field in FIELDS and item:
-                    match usernames:
-                        case []:
-                            username = None
-                        case [str(username)]:
-                            pass
-                        case _:
-                            raise BackendError('Unsupported request.')
-                    self.notify('read ' + field, item, pid)
-                    data = self.backend.request('GET', f'/object/{field}/{self.resolve(item, username)}')
-                    value = data['data'].encode()
-                case ['fill', str(item)] if item:
-                    self.notify('fill login', item, pid)
-                    data = self.backend.request('GET', '/object/item/' + self.resolve(item))
-                    login = data.get('login') or {}
-                    value = json.dumps([login.get('username'), login.get('password'), bool(login.get('totp'))]).encode()
-                case _:
-                    raise BackendError('Unsupported request.')
-            self.deadline = time.monotonic() + IDLE
-            return value
-        except BackendLost:
-            self.lock()
-            raise BackendError('Private Bitwarden backend lost. Run bwctl unlock.') from None
+                value = self.backend.run(args, cwd, input_data)
+            case ['index']:
+                self.notify('browse item names', '', pid)
+                value = json.dumps(self.catalog()).encode()
+            case ['sync']:
+                self.index = None
+                self.backend.read('sync')
+                value = b''
+            case ['get', str(field), str(item), *users] if field in FIELDS and item and len(users) <= 1:
+                self.notify('read ' + field, item, pid)
+                data = self.backend.read('get', field, '--', self.resolve(item, *users))
+                value = data['data'].encode()
+            case ['fill', str(item)] if item:
+                self.notify('fill login', item, pid)
+                data = self.backend.read('get', 'item', '--', self.resolve(item))
+                login = data.get('login') or {}
+                value = json.dumps([login.get('username'), login.get('password'), bool(login.get('totp'))]).encode()
+            case _:
+                raise BackendError('Unsupported request.')
+        self.deadline = time.monotonic() + IDLE
+        return value
 
     @staticmethod
     def notify(action, item, pid):
@@ -205,51 +162,58 @@ class Vault:
                         f'Bitwarden: {action}', body], check=True, timeout=3, capture_output=True)
 
 
-def dispatch(conn, vault):
-    conn.settimeout(2)
-    pid, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    if uid != os.getuid():
-        return
-    try:
-        with conn.makefile('rb') as reader:
-            raw = reader.readline(8193)
-        if len(raw) > 8192 or not raw.endswith(b'\n'):
-            raise BackendError('Invalid request frame.')
-        value = vault.handle(json.loads(raw), pid)
-        reply = {'value': base64.b64encode(value).decode()}
-    except BackendError as error:
-        reply = {'error': str(error)}
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError, subprocess.SubprocessError):
-        reply = {'error': 'Vault operation failed.'}
-    conn.sendall(json.dumps(reply).encode())
-
-
 def serve():
+    import asyncio
+
     vault = Vault()
-    def stop(*_):
-        raise SystemExit
-    signal.signal(signal.SIGTERM, stop)
-    try:
-        with socket.socket(socket.AF_UNIX) as server:
-            path = socket_path()
-            path.unlink(missing_ok=True)
-            server.bind(str(path))
+    gate = asyncio.Lock()
+
+    async def dispatch(reader, writer):
+        try:
+            sock = writer.get_extra_info('socket')
+            pid, uid, _ = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if uid != os.getuid():
+                return
+            try:
+                raw = await asyncio.wait_for(reader.readuntil(b'\n'), timeout=5)
+                request = json.loads(raw)
+                # Screen lock must not wait behind a stalled export or sync.
+                proc = vault.backend.process
+                if request == ['lock'] and gate.locked() and proc is not None:
+                    proc.kill()
+                async with gate:
+                    value = await asyncio.to_thread(vault.handle, request, pid)
+                reply = value if isinstance(value, dict) else {'value': base64.b64encode(value).decode()}
+            except BackendError as error:
+                reply = {'error': str(error)}
+            except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError,
+                    subprocess.SubprocessError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+                reply = {'error': 'Vault operation failed.'}
+            writer.write(json.dumps(reply).encode())
+            await writer.drain()
+        except OSError:
+            pass
+        finally:
+            writer.close()
+
+    async def listen():
+        path = socket_path()
+        path.unlink(missing_ok=True)
+        stop = asyncio.Event()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
+        async with await asyncio.start_unix_server(dispatch, path=path, limit=MAX_FRAME):
             path.chmod(0o600)
-            server.listen(8)
-            while True:
-                vault.expire()
-                server.settimeout(max(0.05, vault.deadline - time.monotonic()) if vault.backend else None)
+            while not stop.is_set():
                 try:
-                    conn, _ = server.accept()
+                    await asyncio.wait_for(stop.wait(), timeout=1)
                 except TimeoutError:
-                    continue
-                with conn:
-                    try:
-                        dispatch(conn, vault)
-                    except OSError:
-                        pass
+                    async with gate:
+                        await asyncio.to_thread(vault.expire)
+
+    try:
+        asyncio.run(listen())
     finally:
-        vault.drop()  # The service's ExecStopPost also locks the on-disk profile.
+        vault.lock()
 
 
 def rpc(*request):
@@ -257,19 +221,55 @@ def rpc(*request):
         with socket.socket(socket.AF_UNIX) as conn:
             conn.settimeout(45)
             conn.connect(str(socket_path()))
-            conn.sendall(json.dumps(request).encode() + b'\n')
+            frame = json.dumps(request).encode() + b'\n'
+            if len(frame) > MAX_FRAME:
+                raise click.ClickException('Request exceeds 64 MiB.')
+            conn.sendall(frame)
             with conn.makefile('rb') as reader:
                 reply = json.load(reader)
     except (OSError, KeyError, json.JSONDecodeError):
         raise click.ClickException('Bitwarden agent unavailable. Check the graphical session and bw-agent.service.') from None
     if 'error' in reply:
         raise click.ClickException(reply['error'])
+    if 'exit' in reply:
+        return reply
     return base64.b64decode(reply['value'])
 
 
 @click.group(help=__doc__)
 def cli():
     os.umask(0o077)
+
+
+class NativeCommand(click.Command):
+    def parse_args(self, ctx, args):
+        # Even Click's UNPROCESSED mode consumes the literal `--` separator.
+        ctx.params['args'] = args
+        return []
+
+
+@cli.command('bw', cls=NativeCommand)
+def native(args):
+    """Run bw in the agent session, including commands that modify or export the vault."""
+    try:
+        verb = command(args)
+    except BackendError as error:
+        raise click.ClickException(str(error)) from None
+    if verb in ('encode', 'generate', 'help', 'completion', 'sdk-version', '--help', '-h', '--version', '-v'):
+        try:
+            unlocked = rpc('status') == b'unlocked'
+        except click.ClickException:
+            unlocked = False
+        if not unlocked:
+            os.execvpe('bw', ['bw', *args], environment())
+    # Read before acquiring the dispatcher so downstream pipeline stages never block it.
+    data = b''
+    if verb in ('create', 'edit', 'encode', 'move', 'share', 'send') and not sys.stdin.isatty():
+        data = sys.stdin.buffer.read(MAX_FRAME)
+    result = rpc('bw', os.getcwd(), base64.b64encode(data).decode(), *args)
+    sys.stdout.buffer.write(base64.b64decode(result['stdout']))
+    sys.stderr.buffer.write(base64.b64decode(result['stderr']))
+    sys.exit(result['exit'])
 
 
 @cli.command()

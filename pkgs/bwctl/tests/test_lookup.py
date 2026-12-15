@@ -17,11 +17,10 @@ ITEMS = [(ALICE, 'Example.com', 'Alice'), (BOB, 'Example.com', 'Bob'), (OTHER, '
 @pytest.fixture
 def vault(monkeypatch):
     vault = bwctl.Vault()
-    vault.unlocked = True
     vault.deadline = float('inf')
     vault.index = ITEMS.copy()
-    vault.backend = Mock()
-    vault.backend.request.return_value = {'data': 'fixture'}
+    vault.backend = Mock(process=None, unlocked=True)
+    vault.backend.read.return_value = {'data': 'fixture'}
     monkeypatch.setattr(vault, 'notify', Mock())
     return vault
 
@@ -37,7 +36,7 @@ def test_get_selects_item(monkeypatch, vault, selector, expected):
     result = CliRunner().invoke(bwctl.cli, ['get', 'password', *selector])
     assert result.exit_code == 0, result.output
     assert result.output == 'fixture\n'
-    vault.backend.request.assert_called_once_with('GET', f'/object/password/{expected}')
+    vault.backend.read.assert_called_once_with('get', 'password', '--', expected)
 
 
 @pytest.mark.parametrize('selector,message', [
@@ -52,7 +51,23 @@ def test_get_does_not_read_on_ambiguous_or_wrong_username(vault, selector, messa
     vault.index.extend([('duplicate-1', 'Duplicate', 'Bob'), ('duplicate-2', 'Duplicate', 'Bob')])
     with pytest.raises(bwctl.BackendError, match=message):
         vault.handle(['get', 'password', *selector], 0)
-    vault.backend.request.assert_not_called()
+    vault.backend.read.assert_not_called()
+
+
+def test_native_edit_invalidates_cached_names(vault):
+    vault.handle(['bw', '/', '', '--pretty', 'edit', 'item', ALICE], 0)
+    assert vault.index is None
+
+
+def test_worker_loss_discards_cached_names(vault):
+    def lost(*args):
+        vault.backend.unlocked = False
+        raise bwctl.BackendError('worker lost')
+
+    vault.backend.read.side_effect = lost
+    with pytest.raises(bwctl.BackendError, match='worker lost'):
+        vault.handle(['get', 'password', ALICE], 0)
+    assert vault.index is None and vault.deadline is None
 
 
 @pytest.mark.parametrize('terms,expected', [
