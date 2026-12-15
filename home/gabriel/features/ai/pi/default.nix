@@ -35,7 +35,6 @@ in {
       skills = [../common/skills];
       prompts = [./prompts];
       extensions = [customExtensions];
-      enableInstallTelemetry = false;
     };
     models = lib.mkIf (openrouterKeyPath != null) {
       providers.openrouter.apiKey = "!cat ${openrouterKeyPath}";
@@ -44,8 +43,5 @@ in {
       "app.editor.external" = ["alt+e"];
     };
   };
-  home.sessionVariables = {
-    PI_SKIP_VERSION_CHECK = true;
-    PI_TELEMETRY = false;
-  };
+  home.sessionVariables.PI_SKIP_VERSION_CHECK = true;
 }
