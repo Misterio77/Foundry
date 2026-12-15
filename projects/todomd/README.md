@@ -144,7 +144,7 @@ Common edits:
 |---|---|
 | Change summary or field markers | Update task fields. |
 | Change `[ ]` to `[x]`, or back | Complete or reopen; use `--completed` to load old completed tasks. |
-| Add an identity-free task | Create a VTODO. |
+| Add an identity-free task | Create a VTODO, already completed if marked `[x]`. |
 | Delete a task line | Delete that VTODO. |
 | Indent by two spaces | Make it a child of the preceding task. |
 | Reindent or unindent | Reparent or detach it. |

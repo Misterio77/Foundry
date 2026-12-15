@@ -497,6 +497,70 @@ fn explicit_session_infers_the_sole_ungrouped_list() {
 }
 
 #[test]
+fn explicit_session_creates_checked_roots_and_subtasks() {
+    let case = Case::new(0);
+    let created = case
+        .base("false")
+        .args(["session", "create", "--no-group", "Personal"])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", output_text(&created));
+    let session = PathBuf::from(String::from_utf8(created.stdout).unwrap().trim());
+    let tasks_path = session.join("tasks.md");
+    let tasks = fs::read_to_string(&tasks_path).unwrap();
+    fs::write(
+        &tasks_path,
+        tasks + "- [x] Finished root\n- [ ] Open root\n  - [x] Finished child\n",
+    )
+    .unwrap();
+
+    let apply = || {
+        case.base("false")
+            .args(["session", "apply", session.to_str().unwrap()])
+            .output()
+            .unwrap()
+    };
+    let applied = apply();
+    assert!(applied.status.success(), "{}", output_text(&applied));
+    assert!(output_text(&applied).contains("3 created"));
+    let canonical = fs::read_to_string(&tasks_path).unwrap();
+    assert!(
+        canonical.contains("- [x] Finished root <!--t"),
+        "{canonical}"
+    );
+    assert!(
+        canonical.contains("  - [x] Finished child <!--t"),
+        "{canonical}"
+    );
+
+    let todos: Vec<_> = fs::read_dir(case.calendars.join("Personal"))
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    for summary in ["Finished root", "Finished child"] {
+        let todo = todos
+            .iter()
+            .find(|todo| todo.contains(&format!("SUMMARY:{summary}\r\n")))
+            .unwrap();
+        assert!(todo.contains("STATUS:COMPLETED\r\n"), "{todo}");
+        assert!(todo.contains("PERCENT-COMPLETE:100\r\n"), "{todo}");
+        let timestamp = todo
+            .lines()
+            .find_map(|line| line.strip_prefix("CREATED:"))
+            .unwrap();
+        assert!(
+            todo.contains(&format!("COMPLETED:{timestamp}\r\n")),
+            "{todo}"
+        );
+    }
+
+    let noop = apply();
+    assert!(noop.status.success(), "{}", output_text(&noop));
+    assert!(output_text(&noop).contains("no changes"));
+    assert_eq!(fs::read_to_string(&tasks_path).unwrap(), canonical);
+}
+
+#[test]
 fn explicit_session_can_reopen_a_task_completed_in_active_scope() {
     let case = Case::new(0);
     let created = case

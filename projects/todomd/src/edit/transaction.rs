@@ -228,6 +228,7 @@ pub fn stage(
             NewTodo {
                 summary: &task.summary,
                 description: task.description.as_deref(),
+                completed: task.completed,
                 priority: task.priority,
                 categories: &task.categories,
                 parent: parent.as_ref(),
@@ -321,6 +322,10 @@ pub fn apply(transaction: &StagedTransaction, sources: &SourceSnapshot) -> Resul
 }
 
 impl StagedTransaction {
+    pub(super) fn created_task_id(&self, draft_id: usize) -> &TaskId {
+        &self.created_tasks[&draft_id]
+    }
+
     fn write_plan(&self, plan: &ChangePlan) -> Result<()> {
         let persisted = PersistedPlan {
             semantic: plan,
@@ -818,6 +823,7 @@ fn resolve_reference(
 struct NewTodo<'a> {
     summary: &'a str,
     description: Option<&'a str>,
+    completed: bool,
     priority: Priority,
     categories: &'a [String],
     parent: Option<&'a TaskId>,
@@ -829,6 +835,7 @@ fn new_todo(task_id: &TaskId, fields: NewTodo<'_>, now: DateTime<Utc>) -> String
     let NewTodo {
         summary,
         description,
+        completed,
         priority,
         categories,
         parent,
@@ -839,11 +846,18 @@ fn new_todo(task_id: &TaskId, fields: NewTodo<'_>, now: DateTime<Utc>) -> String
     let builder = builder
         .uid(task_id.as_str())
         .summary(summary)
-        .status(TodoStatus::NeedsAction)
         .created(now)
         .timestamp(now)
         .last_modified(now)
         .sequence(0);
+    if completed {
+        builder
+            .status(TodoStatus::Completed)
+            .completed(now)
+            .percent_complete(100);
+    } else {
+        builder.status(TodoStatus::NeedsAction);
+    }
     if let Some(text) = description {
         builder.description(text);
     }
@@ -1358,6 +1372,7 @@ mod tests {
             NewTodo {
                 summary: "Foo",
                 description: None,
+                completed: false,
                 priority: Priority::High,
                 categories: &[],
                 parent: None,
@@ -1374,6 +1389,7 @@ mod tests {
             NewTodo {
                 summary: "Foo",
                 description: None,
+                completed: false,
                 priority: Priority::Low,
                 categories: &[],
                 parent: None,
@@ -1389,6 +1405,7 @@ mod tests {
             NewTodo {
                 summary: "Foo",
                 description: None,
+                completed: false,
                 priority: Priority::None,
                 categories: &[],
                 parent: None,
@@ -1461,6 +1478,7 @@ mod tests {
             NewTodo {
                 summary: "New",
                 description: None,
+                completed: false,
                 priority: Priority::None,
                 categories: &categories,
                 parent: None,
@@ -1486,6 +1504,7 @@ mod tests {
             NewTodo {
                 summary: "Child",
                 description: None,
+                completed: false,
                 priority: Priority::None,
                 categories: &[],
                 parent: Some(&parent),
@@ -1629,6 +1648,7 @@ mod tests {
             NewTodo {
                 summary: "Dated",
                 description: None,
+                completed: false,
                 priority: Priority::None,
                 categories: &[],
                 parent: None,

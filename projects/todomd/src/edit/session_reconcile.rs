@@ -82,16 +82,21 @@ pub fn prepare(
 }
 
 pub fn apply(context: &Context<'_>, mut outgoing: Outgoing) -> Result<Applied> {
+    let staged = transaction::stage(&outgoing.plan, &outgoing.sources, context.root, Utc::now())?;
     for change in &outgoing.plan.changes {
-        if let TaskChange::Update { id, before, after } = change
-            && !before.completed
-            && after.completed
-        {
-            outgoing.retained_tasks.insert(id.clone());
+        match change {
+            TaskChange::Update { id, before, after } if !before.completed && after.completed => {
+                outgoing.retained_tasks.insert(id.clone());
+            }
+            TaskChange::Create { draft_id, task } if task.completed && task.parent.is_none() => {
+                outgoing
+                    .retained_tasks
+                    .insert(staged.created_task_id(*draft_id).clone());
+            }
+            _ => {}
         }
     }
 
-    let staged = transaction::stage(&outgoing.plan, &outgoing.sources, context.root, Utc::now())?;
     transaction::apply(&staged, &outgoing.sources)?;
     let (state, accepted_sources, recovery) = load_current(context, &outgoing.retained_tasks)
         .context("source changes were applied, but the accepted state could not be read")?;

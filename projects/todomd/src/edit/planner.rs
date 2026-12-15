@@ -92,11 +92,6 @@ pub fn reconcile(
             );
         }
     }
-    for task in new_tasks.values() {
-        if task.completed {
-            bail!("new task {:?} cannot already be completed", task.summary);
-        }
-    }
 
     let markdown_changed = markdown_tasks != baseline_tasks || !new_tasks.is_empty();
     // Repository sequence carries read-only manual-rank changes. Markdown
