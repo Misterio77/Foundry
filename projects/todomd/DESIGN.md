@@ -92,9 +92,10 @@ Natural group order is:
 Category sets form one group value; projection never duplicates a task into
 several groups. Missing fields receive explicit labels such as `No due date`.
 
-Sorting keys are `list`, `completed`, `completed-at`, `manual`, `due`, `start`,
-`priority`, `summary`, and `description`. `completed-at` sorts UTC `COMPLETED`
-timestamps newest first, missing or invalid last. Sorting is view-wide. Every sibling set is sorted
+Sorting keys are `list`, `completed`, `completed-at`, `created-at`, `modified-at`,
+`manual`, `due`, `start`, `priority`, `summary`, and `description`. The `-at` keys
+sort UTC `COMPLETED`, `CREATED`, and `LAST-MODIFIED` timestamps respectively,
+newest first, missing or invalid last. Sorting is view-wide. Every sibling set is sorted
 recursively, every parent remains before its descendants, and task identity is
 the final stable tie-breaker.
 

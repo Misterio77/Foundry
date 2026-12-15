@@ -86,6 +86,10 @@ pub struct Task {
     #[serde(default)]
     pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default)]
+    pub modified_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default)]
     pub priority: Priority,
     /// The canonical category set, sorted and deduplicated.
     #[serde(default)]

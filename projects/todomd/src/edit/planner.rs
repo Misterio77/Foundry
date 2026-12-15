@@ -306,6 +306,8 @@ mod tests {
             description: None,
             completed: false,
             completed_at: None,
+            created_at: None,
+            modified_at: None,
             priority: Priority::None,
             categories: vec![],
             parent: None,

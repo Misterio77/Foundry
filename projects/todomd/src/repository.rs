@@ -602,11 +602,9 @@ fn parse_source(
             summary,
             description: description_property(todo, path)?,
             completed,
-            completed_at: optional_property(todo, "COMPLETED", path)?.and_then(|value| {
-                chrono::NaiveDateTime::parse_from_str(&value, "%Y%m%dT%H%M%SZ")
-                    .ok()
-                    .map(|time| time.and_utc())
-            }),
+            completed_at: timestamp_property(todo, "COMPLETED", path)?,
+            created_at: timestamp_property(todo, "CREATED", path)?,
+            modified_at: timestamp_property(todo, "LAST-MODIFIED", path)?,
             priority,
             categories,
             parent,
@@ -615,6 +613,18 @@ fn parse_source(
         },
         manual_order,
     )))
+}
+
+fn timestamp_property(
+    todo: &Component<'_>,
+    name: &str,
+    path: &Path,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+    Ok(optional_property(todo, name, path)?.and_then(|value| {
+        chrono::NaiveDateTime::parse_from_str(&value, "%Y%m%dT%H%M%SZ")
+            .ok()
+            .map(|time| time.and_utc())
+    }))
 }
 
 fn description_property(todo: &Component<'_>, path: &Path) -> Result<Option<String>> {

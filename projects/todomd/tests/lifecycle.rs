@@ -212,6 +212,35 @@ fn show_sorts_by_completion_time_newest_first_then_missing() {
 }
 
 #[test]
+fn show_sorts_by_creation_and_modification_independently() {
+    let case = Case::new(0);
+    let list = case.calendars.join("Postgrad");
+    for (uid, created, modified) in [("a", 1, 4), ("b", 2, 3)] {
+        fs::write(
+            list.join(format!("{uid}.ics")),
+            format!(
+                "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:{uid}\r\n\
+                 CREATED:2026090{created}T120000Z\r\nLAST-MODIFIED:2026090{modified}T120000Z\r\n\
+                 END:VTODO\r\nEND:VCALENDAR\r\n"
+            ),
+        )
+        .unwrap();
+    }
+    for (key, first, second) in [("created-at", "b", "a"), ("modified-at", "a", "b")] {
+        let output = case
+            .base("false")
+            .args(["show", "--sort-by", key, "Postgrad"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", output_text(&output));
+        let tasks: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(tasks[0]["uid"], first);
+        assert_eq!(tasks[1]["uid"], second);
+        assert_eq!(tasks[2]["uid"], "write@example.test");
+    }
+}
+
+#[test]
 fn show_completed_and_selected_lists_work() {
     let case = Case::new(0);
     let output = case
