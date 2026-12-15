@@ -46,8 +46,8 @@ in {
   "label.todomd.list" = c.magenta;
   "string.special.todomd.start" = c.cyan;
   "constant.numeric.todomd.due" = c.orange;
-  "attribute.todomd.priority.low" = c.yellow;
-  "attribute.todomd.priority.medium" = c.orange;
+  "attribute.todomd.priority.low" = c.blue;
+  "attribute.todomd.priority.medium" = c.yellow;
   "attribute.todomd.priority.high" = c.red;
   "type.todomd.categories" = c.blue;
   "comment.todomd.identity" = c.on_surface_variant;
