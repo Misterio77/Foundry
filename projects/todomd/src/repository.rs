@@ -602,6 +602,11 @@ fn parse_source(
             summary,
             description: description_property(todo, path)?,
             completed,
+            completed_at: optional_property(todo, "COMPLETED", path)?.and_then(|value| {
+                chrono::NaiveDateTime::parse_from_str(&value, "%Y%m%dT%H%M%SZ")
+                    .ok()
+                    .map(|time| time.and_utc())
+            }),
             priority,
             categories,
             parent,

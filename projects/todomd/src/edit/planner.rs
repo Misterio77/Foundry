@@ -305,6 +305,7 @@ mod tests {
             summary: summary.into(),
             description: None,
             completed: false,
+            completed_at: None,
             priority: Priority::None,
             categories: vec![],
             parent: None,

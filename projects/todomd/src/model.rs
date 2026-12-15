@@ -84,6 +84,8 @@ pub struct Task {
     pub description: Option<String>,
     pub completed: bool,
     #[serde(default)]
+    pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default)]
     pub priority: Priority,
     /// The canonical category set, sorted and deduplicated.
     #[serde(default)]

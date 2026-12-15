@@ -60,7 +60,7 @@ A view combines ordered `group_by` and `sort_by` keys:
 | Purpose | Keys |
 |---|---|
 | Grouping | `list`, `completed`, `priority`, `due`, `start`, `categories` |
-| Sorting | `list`, `completed`, `manual`, `due`, `start`, `priority`, `summary`, `description` |
+| Sorting | `list`, `completed`, `completed-at`, `manual`, `due`, `start`, `priority`, `summary`, `description` |
 
 The built-in default groups by list and sorts unfinished tasks first, then by
 priority and summary. Lists follow selected-list order. Missing dates and
@@ -69,6 +69,11 @@ same date. `--sort-by description,summary` sorts descriptions case-insensitively
 puts tasks without a description last, and breaks ties by summary. Task identity
 is the final deterministic tie-breaker. `manual` reads `X-APPLE-SORT-ORDER`, but
 Markdown reordering does not write it.
+
+`todomd show --completed --no-group --sort-by completed-at,summary` shows the
+most recently completed tasks first across lists. Tasks without a valid iCalendar
+`COMPLETED` timestamp sort last. Use `completed,completed-at` to keep unfinished
+tasks first.
 
 `after_apply` runs after a successful source transaction and, in live mode, after
 the editor accepts the canonical document update. Live hooks run in a per-session

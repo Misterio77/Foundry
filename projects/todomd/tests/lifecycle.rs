@@ -182,6 +182,36 @@ fn show_view_selection_and_overrides_work() {
 }
 
 #[test]
+fn show_sorts_by_completion_time_newest_first_then_missing() {
+    let case = Case::new(0);
+    let list = case.calendars.join("Postgrad");
+    let read = fs::read_to_string(list.join("read.ics")).unwrap();
+    fs::write(
+        list.join("recent.ics"),
+        read.replace("read@example.test", "recent@example.test")
+            .replace("120000Z", "120001Z"),
+    )
+    .unwrap();
+    let output = case
+        .base("false")
+        .args([
+            "show",
+            "--completed",
+            "--sort-by",
+            "completed-at",
+            "Postgrad",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", output_text(&output));
+    let tasks: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(tasks[0]["uid"], "recent@example.test");
+    assert_eq!(tasks[1]["uid"], "read@example.test");
+    assert_eq!(tasks[2]["uid"], "write@example.test");
+}
+
+#[test]
 fn show_completed_and_selected_lists_work() {
     let case = Case::new(0);
     let output = case

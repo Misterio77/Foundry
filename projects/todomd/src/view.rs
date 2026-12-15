@@ -19,11 +19,11 @@ pub enum GroupKey {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ValueEnum)]
-#[serde(rename_all = "lowercase")]
-#[value(rename_all = "lower")]
+#[serde(rename_all = "kebab-case")]
 pub enum SortKey {
     List,
     Completed,
+    CompletedAt,
     Manual,
     Due,
     Start,
@@ -255,6 +255,7 @@ fn task_order(
         let ordering = match key {
             SortKey::List => task_list_order[&left.id].cmp(&task_list_order[&right.id]),
             SortKey::Completed => left.completed.cmp(&right.completed),
+            SortKey::CompletedAt => right.completed_at.cmp(&left.completed_at),
             SortKey::Manual => source_order[&left.id].cmp(&source_order[&right.id]),
             SortKey::Due => compare_date_values(left.due.as_ref(), right.due.as_ref()),
             SortKey::Start => compare_date_values(left.start.as_ref(), right.start.as_ref()),
@@ -336,6 +337,7 @@ mod tests {
             summary: summary.into(),
             description: None,
             completed: false,
+            completed_at: None,
             priority: Priority::None,
             categories: Vec::new(),
             parent: parent.map(TaskId::new),

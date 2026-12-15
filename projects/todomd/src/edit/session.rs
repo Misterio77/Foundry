@@ -494,6 +494,7 @@ mod tests {
                     summary: "Accepted".into(),
                     description: None,
                     completed: false,
+                    completed_at: None,
                     priority: Priority::None,
                     categories: vec![],
                     parent: None,
