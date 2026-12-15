@@ -17,7 +17,9 @@ in {
   # HN ships one hardcoded light palette and content.user_stylesheets is
   # global-only, hence a per-site Greasemonkey stylesheet.
   xdg.configFile."qutebrowser/greasemonkey/hn-dark.user.js".source =
-    ./qutebrowser-hn-dark.user.js;
+    ./userscripts/hn-dark.user.js;
+  xdg.configFile."qutebrowser/greasemonkey/mercado-livre-hide-ads.user.js".source =
+    ./userscripts/mercado-livre-hide-ads.user.js;
 
   xdg.mimeApps.defaultApplications = {
     "application/xhtml+xml" = ["org.qutebrowser.qutebrowser.desktop"];
