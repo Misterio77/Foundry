@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::{
     config::Config,
+    dates::DateContext,
     model::Priority,
     repository::{Scope, load_lists, resolve_lists},
     view::{self, View},
@@ -62,7 +63,7 @@ pub fn collect_with_view(
     }
     let mut shown = Vec::new();
 
-    for tree in view::project(&state, active_view) {
+    for tree in view::project(&state, active_view, &DateContext::local_now()?) {
         for projected in tree.tasks {
             let task = projected.task;
             let file = sources

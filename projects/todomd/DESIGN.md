@@ -35,7 +35,7 @@ ordered sequence of grouping keys and an ordered sequence of sorting keys. A
    do not select groups.
 6. Ordering alone is presentational. It never enters a change plan.
 7. View changes on a clean document do not write ICS or run hooks.
-8. Equal repository state and an equal view produce byte-identical Markdown.
+8. Equal repository state, view, and clock snapshot produce byte-identical Markdown.
 9. Writes preserve source data outside the planned semantic change.
 
 ## Repository state
@@ -73,12 +73,13 @@ The resolved `View`, not merely its name, is stored in live metadata so an open
 session remains reproducible after configuration changes.
 
 Validation rejects unknown keys, duplicate keys, unknown view names, and an
-empty sorting sequence. Grouping may be empty.
+empty sorting sequence. Grouping may be empty and cannot exceed Markdown's
+six heading levels.
 
 ### Projection
 
-Grouping keys are `list`, `completed`, `priority`, `due`, `start`, and
-`categories`. They are evaluated on roots from left to right. The resulting
+Grouping keys are `list`, `completed`, `deferred`, `priority`, `due`, `start`,
+and `categories`. They are evaluated on roots from left to right. The resulting
 tuple orders groups before `sort_by` is considered.
 
 Natural group order is:
@@ -87,6 +88,7 @@ Natural group order is:
 |---|---|
 | `list` | selected-list order |
 | `completed` | incomplete, completed |
+| `deferred` | current, deferred |
 | `priority` | high, medium, low, none |
 | `due`, `start` | ascending, missing last |
 | `categories` | complete sorted set, empty last |
@@ -95,11 +97,16 @@ Category sets form one group value; projection never duplicates a task into
 several groups. Missing fields receive explicit labels such as `No due date`.
 
 Sorting keys are `list`, `completed`, `completed-at`, `created-at`, `modified-at`,
-`manual`, `due`, `smart`, `start`, `priority`, `summary`, and `description`. The `-at` keys
-sort UTC `COMPLETED`, `CREATED`, and `LAST-MODIFIED` timestamps respectively,
-newest first, missing or invalid last. Sorting is view-wide. Every sibling set is sorted
-recursively, every parent remains before its descendants, and task identity is
-the final stable tie-breaker.
+`deferred`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, and
+`description`. The `-at` keys sort UTC `COMPLETED`, `CREATED`, and
+`LAST-MODIFIED` timestamps respectively, newest first, missing or invalid last.
+Sorting is view-wide. Every sibling set is sorted recursively, every parent
+remains before its descendants, and task identity is the final stable tie-breaker.
+
+`deferred` uses one local clock snapshot per projection for both grouping and
+sorting. A task is `Deferred` if its date-only start is after today or its timed
+start is strictly after now. All other tasks, including those without a start,
+are `Current` and come first.
 
 Dates sort by local calendar date. On one date, specific times sort
 chronologically before the all-day value. Missing dates sort last. List sorting
@@ -180,14 +187,15 @@ unambiguous; multi-list documents without list grouping require `@list`.
 An explicit conflicting marker wins and causes the task to move to its canonical
 group after save.
 
-Completion is different: every task must contain `[ ]` or `[x]`, so the checkbox
-always wins over a completion heading. Descendants never inherit heading fields;
-they retain their own markers and inherit only list membership from the parent.
+Completion and deferral headings are display-only. The checkbox controls
+completion. Deferral never supplies a start or hides its marker; only `start`
+grouping does that. Descendants never inherit heading fields; they retain
+their own markers and inherit only list membership from the parent.
 
 Grouping labels are strict parse tokens:
 
 - lists must name selected lists;
-- priority and completion labels must match canonical labels;
+- priority, completion, and deferral labels must match canonical labels;
 - dates must parse as date input or use their canonical missing label; and
 - categories must use canonical bracket syntax or `No categories`.
 

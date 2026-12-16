@@ -730,6 +730,52 @@ fn explicit_session_apply_accepts_inbound_and_canonicalizes_noop_edits() {
 }
 
 #[test]
+fn deferred_headings_do_not_supply_or_override_start_dates() {
+    let case = Case::new(0);
+    fs::write(
+        case.calendars.join("Personal/later.ics"),
+        "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:later\r\nSUMMARY:Later\r\n\
+         DTSTART;VALUE=DATE:99991231\r\nDUE;VALUE=DATE:99991231\r\n\
+         END:VTODO\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    let created = case
+        .base("false")
+        .args([
+            "session",
+            "create",
+            "--group-by",
+            "deferred,due",
+            "--sort-by",
+            "deferred,smart",
+            "Personal",
+        ])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", output_text(&created));
+    let session = PathBuf::from(String::from_utf8(created.stdout).unwrap().trim());
+    let path = session.join("tasks.md");
+    let original = fs::read_to_string(&path).unwrap();
+    assert!(original.starts_with("# Current\n\n## No due date\n"));
+    assert!(original.contains("# Deferred\n\n## 9999-12-31\n\n- [ ] +9999-12-31 Later"));
+
+    let swapped =
+        original
+            .replacen("# Deferred", "# Current", 1)
+            .replacen("# Current", "# Deferred", 1);
+    fs::write(&path, swapped).unwrap();
+    let applied = case
+        .base("false")
+        .args(["session", "apply", session.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(applied.status.success(), "{}", output_text(&applied));
+    assert!(output_text(&applied).contains("no changes"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    assert!(!case.hook_log.exists());
+}
+
+#[test]
 fn explicit_session_apply_preserves_conflicts() {
     let case = Case::new(0);
     let created = case

@@ -58,7 +58,7 @@ pub fn render_with_view(
     let mut previous_headings = Vec::<String>::new();
     let sole_list_selected = state.lists.len() == 1;
 
-    for tree in view::project(state, active_view) {
+    for tree in view::project(state, active_view, &DateContext::local_now()?) {
         let common = previous_headings
             .iter()
             .zip(&tree.headings)
@@ -176,7 +176,10 @@ pub fn parse_with_view(
 
         if line.starts_with('#') {
             let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
-            if hashes == 0 || line.as_bytes().get(hashes) != Some(&b' ') || hashes > 6 {
+            if hashes == 0
+                || line.as_bytes().get(hashes) != Some(&b' ')
+                || hashes > view::MAX_HEADING_DEPTH
+            {
                 bail!("line {line_number}: malformed presentation heading");
             }
             if let Some(key) = active_view.group_by.get(hashes - 1) {
@@ -283,7 +286,7 @@ pub fn parse_with_view(
 #[derive(Clone, Debug)]
 enum HeadingValue {
     List(String),
-    Completed,
+    DisplayOnly,
     Priority(Priority),
     Due(Option<DateValue>),
     Start(Option<DateValue>),
@@ -304,8 +307,12 @@ fn parse_heading_value(
             Ok(HeadingValue::List(label.to_owned()))
         }
         view::GroupKey::Completed => match label {
-            "Incomplete" | "Completed" => Ok(HeadingValue::Completed),
+            "Incomplete" | "Completed" => Ok(HeadingValue::DisplayOnly),
             _ => bail!("unknown completion grouping {label:?}"),
+        },
+        view::GroupKey::Deferred => match label {
+            "Current" | "Deferred" => Ok(HeadingValue::DisplayOnly),
+            _ => bail!("unknown deferral grouping {label:?}"),
         },
         view::GroupKey::Priority => match label {
             "High priority" => Ok(HeadingValue::Priority(Priority::High)),
@@ -365,7 +372,7 @@ fn apply_heading_values(
 ) {
     for heading in headings {
         match heading {
-            HeadingValue::List(_) | HeadingValue::Completed => {}
+            HeadingValue::List(_) | HeadingValue::DisplayOnly => {}
             HeadingValue::Priority(value) if !explicit.priority => task.priority = *value,
             HeadingValue::Due(value) if !explicit.due => task.due = value.clone(),
             HeadingValue::Start(value) if !explicit.start => task.start = value.clone(),

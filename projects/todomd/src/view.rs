@@ -4,7 +4,12 @@ use anyhow::{Result, bail};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Priority, Task, TaskId, TaskState};
+use crate::{
+    dates::DateContext,
+    model::{Priority, Task, TaskId, TaskState},
+};
+
+pub(crate) const MAX_HEADING_DEPTH: usize = 6;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -12,6 +17,7 @@ use crate::model::{Priority, Task, TaskId, TaskState};
 pub enum GroupKey {
     List,
     Completed,
+    Deferred,
     Priority,
     Due,
     Start,
@@ -26,6 +32,7 @@ pub enum SortKey {
     CompletedAt,
     CreatedAt,
     ModifiedAt,
+    Deferred,
     Manual,
     Due,
     Smart,
@@ -54,6 +61,9 @@ impl Default for View {
 impl View {
     pub fn validate(&self, name: &str) -> Result<()> {
         validate_unique(&format!("{name}.group_by"), &self.group_by, true)?;
+        if self.group_by.len() > MAX_HEADING_DEPTH {
+            bail!("{name}.group_by exceeds Markdown's {MAX_HEADING_DEPTH} heading levels");
+        }
         validate_unique(&format!("{name}.sort_by"), &self.sort_by, false)
     }
 }
@@ -76,6 +86,7 @@ fn validate_unique<T: Ord>(name: &str, keys: &[T], empty_allowed: bool) -> Resul
 enum GroupValue {
     List(usize, String),
     Completed(bool),
+    Deferred(bool),
     Priority(Priority),
     Due(Option<String>),
     Start(Option<String>),
@@ -88,6 +99,8 @@ impl GroupValue {
             Self::List(_, name) => name.clone(),
             Self::Completed(false) => "Incomplete".into(),
             Self::Completed(true) => "Completed".into(),
+            Self::Deferred(false) => "Current".into(),
+            Self::Deferred(true) => "Deferred".into(),
             Self::Priority(Priority::High) => "High priority".into(),
             Self::Priority(Priority::Medium) => "Medium priority".into(),
             Self::Priority(Priority::Low) => "Low priority".into(),
@@ -130,7 +143,11 @@ pub struct ProjectedTree<'a> {
     pub tasks: Vec<ProjectedTask<'a>>,
 }
 
-pub fn project<'a>(state: &'a TaskState, view: &View) -> Vec<ProjectedTree<'a>> {
+pub fn project<'a>(
+    state: &'a TaskState,
+    view: &View,
+    context: &DateContext,
+) -> Vec<ProjectedTree<'a>> {
     let list_order = state
         .lists
         .iter()
@@ -150,6 +167,16 @@ pub fn project<'a>(state: &'a TaskState, view: &View) -> Vec<ProjectedTree<'a>> 
         .enumerate()
         .flat_map(|(index, list)| list.tasks.iter().map(move |task| (task.id.clone(), index)))
         .collect::<BTreeMap<_, _>>();
+    let compare_tasks = |left: &&Task, right: &&Task| {
+        task_order(
+            left,
+            right,
+            &view.sort_by,
+            &source_order,
+            &task_list_order,
+            context,
+        )
+    };
     let mut trees = Vec::new();
 
     for list in &state.lists {
@@ -158,15 +185,13 @@ pub fn project<'a>(state: &'a TaskState, view: &View) -> Vec<ProjectedTree<'a>> 
             children.entry(task.parent.clone()).or_default().push(task);
         }
         for siblings in children.values_mut() {
-            siblings.sort_by(|left, right| {
-                task_order(left, right, &view.sort_by, &source_order, &task_list_order)
-            });
+            siblings.sort_by(compare_tasks);
         }
         for &root in children.get(&None).into_iter().flatten() {
             let group = view
                 .group_by
                 .iter()
-                .map(|key| group_value(*key, root, &list.name, &list_order))
+                .map(|key| group_value(*key, root, &list.name, &list_order, context))
                 .collect::<Vec<_>>();
             let mut tasks = Vec::new();
             append_tree(root, 0, &children, &mut tasks);
@@ -176,7 +201,7 @@ pub fn project<'a>(state: &'a TaskState, view: &View) -> Vec<ProjectedTree<'a>> 
 
     trees.sort_by(|(left_group, left, _, _), (right_group, right, _, _)| {
         group_order(left_group, right_group, &view.group_by)
-            .then_with(|| task_order(left, right, &view.sort_by, &source_order, &task_list_order))
+            .then_with(|| compare_tasks(left, right))
     });
     trees
         .into_iter()
@@ -200,15 +225,23 @@ fn append_tree<'a>(
     }
 }
 
+fn is_deferred(task: &Task, context: &DateContext) -> bool {
+    task.start
+        .as_ref()
+        .is_some_and(|start| start.is_future(context))
+}
+
 fn group_value(
     key: GroupKey,
     task: &Task,
     list_name: &str,
     list_order: &BTreeMap<&str, usize>,
+    context: &DateContext,
 ) -> GroupValue {
     match key {
         GroupKey::List => GroupValue::List(list_order[list_name], list_name.to_owned()),
         GroupKey::Completed => GroupValue::Completed(task.completed),
+        GroupKey::Deferred => GroupValue::Deferred(is_deferred(task, context)),
         GroupKey::Priority => GroupValue::Priority(task.priority),
         GroupKey::Due => GroupValue::Due(task.due.as_ref().map(|value| value.canonical())),
         GroupKey::Start => GroupValue::Start(task.start.as_ref().map(|value| value.canonical())),
@@ -222,7 +255,8 @@ fn group_order(left: &[GroupValue], right: &[GroupValue], keys: &[GroupKey]) -> 
             (GroupKey::List, GroupValue::List(left, _), GroupValue::List(right, _)) => {
                 left.cmp(right)
             }
-            (GroupKey::Completed, GroupValue::Completed(left), GroupValue::Completed(right)) => {
+            (GroupKey::Completed, GroupValue::Completed(left), GroupValue::Completed(right))
+            | (GroupKey::Deferred, GroupValue::Deferred(left), GroupValue::Deferred(right)) => {
                 left.cmp(right)
             }
             (GroupKey::Priority, GroupValue::Priority(left), GroupValue::Priority(right)) => {
@@ -253,6 +287,7 @@ fn task_order(
     sort_keys: &[SortKey],
     source_order: &BTreeMap<TaskId, usize>,
     task_list_order: &BTreeMap<TaskId, usize>,
+    context: &DateContext,
 ) -> Ordering {
     for key in sort_keys {
         let ordering = match key {
@@ -261,6 +296,7 @@ fn task_order(
             SortKey::CompletedAt => right.completed_at.cmp(&left.completed_at),
             SortKey::CreatedAt => right.created_at.cmp(&left.created_at),
             SortKey::ModifiedAt => right.modified_at.cmp(&left.modified_at),
+            SortKey::Deferred => is_deferred(left, context).cmp(&is_deferred(right, context)),
             SortKey::Manual => source_order[&left.id].cmp(&source_order[&right.id]),
             SortKey::Due => compare_date_values(left.due.as_ref(), right.due.as_ref()),
             SortKey::Smart => match (smart_due_score(left), smart_due_score(right)) {
@@ -335,17 +371,20 @@ mod tests {
 
     use super::*;
     use crate::{
-        dates::{DateContext, parse_markdown_at},
+        dates::parse_markdown_at,
         model::{TaskList, TaskState},
     };
 
-    fn date(value: &str) -> crate::dates::DateValue {
-        let context = DateContext::in_timezone(
+    fn context() -> DateContext {
+        DateContext::in_timezone(
             "Etc/UTC",
             Utc.with_ymd_and_hms(2026, 9, 22, 12, 0, 0).unwrap(),
         )
-        .unwrap();
-        parse_markdown_at(value, &context).unwrap()
+        .unwrap()
+    }
+
+    fn date(value: &str) -> crate::dates::DateValue {
+        parse_markdown_at(value, &context()).unwrap()
     }
 
     fn task(id: &str, summary: &str, parent: Option<&str>) -> Task {
@@ -379,7 +418,7 @@ mod tests {
             }],
         };
 
-        let projected = project(&state, &View::default());
+        let projected = project(&state, &View::default(), &context());
 
         assert_eq!(projected.len(), 2);
         assert_eq!(projected[0].tasks[0].task.id.as_str(), "root-a");
@@ -387,6 +426,54 @@ mod tests {
         assert_eq!(projected[1].tasks[1].task.id.as_str(), "child-a");
         assert_eq!(projected[1].tasks[2].task.id.as_str(), "child-b");
         assert_eq!(projected[1].tasks[1].depth, 1);
+    }
+
+    #[test]
+    fn rejects_more_groupings_than_markdown_heading_levels() {
+        let mut view = View {
+            group_by: GroupKey::value_variants().to_vec(),
+            ..View::default()
+        };
+        assert!(view.validate("nested").is_err());
+        view.group_by.truncate(MAX_HEADING_DEPTH);
+        view.validate("nested").unwrap();
+    }
+
+    #[test]
+    fn deferred_groups_by_root_and_sorts_siblings_by_their_own_start() {
+        let tasks = [
+            ("later", None, Some("2026-09-23")),
+            ("now", None, None),
+            ("a", Some("now"), Some("2026-09-22 12:01")),
+            ("c", Some("now"), Some("2026-09-22 12:00")),
+            ("b", Some("now"), None),
+        ]
+        .into_iter()
+        .map(|(id, parent, start)| Task {
+            start: start.map(date),
+            ..task(id, id, parent)
+        })
+        .collect();
+        let state = TaskState {
+            lists: vec![TaskList {
+                name: "Work".into(),
+                tasks,
+            }],
+        };
+        let view = View {
+            group_by: vec![GroupKey::Deferred],
+            sort_by: vec![SortKey::Deferred, SortKey::Summary],
+        };
+
+        let trees = project(&state, &view, &context());
+        assert_eq!(trees[0].headings, ["Current"]);
+        assert_eq!(trees[1].headings, ["Deferred"]);
+        let ids: Vec<_> = trees[0]
+            .tasks
+            .iter()
+            .map(|item| item.task.id.as_str())
+            .collect();
+        assert_eq!(ids, ["now", "b", "c", "a"]);
     }
 
     #[test]
@@ -406,7 +493,7 @@ mod tests {
             sort_by: vec![SortKey::Due],
         };
 
-        let projected = project(&state, &grouped);
+        let projected = project(&state, &grouped, &context());
 
         assert_eq!(projected[0].headings, ["2026-09-22 14:00"]);
         assert_eq!(projected[0].tasks[0].task.id.as_str(), "timed");
@@ -417,7 +504,7 @@ mod tests {
             group_by: Vec::new(),
             sort_by: vec![SortKey::Due],
         };
-        let projected = project(&state, &flat);
+        let projected = project(&state, &flat, &context());
         assert_eq!(projected[0].tasks[0].task.id.as_str(), "timed");
         assert_eq!(projected[1].tasks[0].task.id.as_str(), "all-day");
     }
@@ -460,7 +547,7 @@ mod tests {
             group_by: vec![],
             sort_by: vec![SortKey::Smart, SortKey::Summary],
         };
-        let ids: Vec<_> = project(&state, &view)
+        let ids: Vec<_> = project(&state, &view, &context())
             .into_iter()
             .map(|tree| tree.tasks[0].task.id.as_str())
             .collect();
@@ -503,7 +590,7 @@ mod tests {
             group_by: vec![],
             sort_by: vec![SortKey::Description, SortKey::Summary],
         };
-        let ids: Vec<_> = project(&state, &view)
+        let ids: Vec<_> = project(&state, &view, &context())
             .into_iter()
             .map(|tree| tree.tasks[0].task.id.as_str())
             .collect();
@@ -529,7 +616,7 @@ mod tests {
             sort_by: vec![SortKey::Priority, SortKey::List, SortKey::Summary],
         };
 
-        let projected = project(&state, &view);
+        let projected = project(&state, &view, &context());
 
         assert_eq!(projected[0].list_name, "Personal");
         assert_eq!(projected[1].list_name, "Work");
@@ -551,7 +638,7 @@ mod tests {
         };
 
         assert_eq!(
-            project(&state, &view)[0].headings,
+            project(&state, &view, &context())[0].headings,
             ["[Home, \"Quick Win\"]"]
         );
     }

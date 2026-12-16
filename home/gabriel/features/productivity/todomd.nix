@@ -15,7 +15,7 @@ in {
     views = {
       lists = {
         group_by = ["list"];
-        sort_by = ["completed" "completed-at" "smart" "summary"];
+        sort_by = ["completed" "completed-at" "deferred" "smart" "summary"];
       };
       flat = {
         group_by = [];
@@ -26,7 +26,7 @@ in {
         sort_by = ["completed" "completed-at" "due" "list" "summary"];
       };
       agenda = {
-        group_by = ["due"];
+        group_by = ["deferred" "due"];
         sort_by = ["completed" "completed-at" "priority" "list" "summary"];
       };
     };

@@ -59,12 +59,13 @@ With no views configured, `todomd` provides a built-in `default` view. Once you
 configure any views, only those names are available. Set `default_view` to one
 of them or define `[views.default]` to use it at startup.
 
-A view combines ordered `group_by` and `sort_by` keys:
+A view combines up to six `group_by` keys (one per Markdown heading level) and
+one or more `sort_by` keys, in order:
 
 | Purpose | Keys |
 |---|---|
-| Grouping | `list`, `completed`, `priority`, `due`, `start`, `categories` |
-| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, `description` |
+| Grouping | `list`, `completed`, `deferred`, `priority`, `due`, `start`, `categories` |
+| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `deferred`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, `description` |
 
 The built-in default groups by list and sorts unfinished tasks first, then by
 priority and summary. Lists follow selected-list order. Missing dates and
@@ -75,6 +76,12 @@ is the final deterministic tie-breaker. `manual` reads `X-APPLE-SORT-ORDER`, but
 Markdown reordering does not write it. `smart` moves each due date forward in
 sort order by just under two days per step up in priority. Undated tasks come
 last, highest priority first; add `summary` to break ties by title.
+
+`deferred` puts **Current** tasks before **Deferred** tasks. Only tasks with a
+future start are deferred. A task becomes current at local midnight on its start
+date or at its exact start time. Tasks without a start are always current.
+Use `group_by = ["deferred", "due"]` to group each section by due date, or
+`sort_by = ["deferred", "smart"]` to put deferred tasks last within each group.
 
 `todomd show --completed --no-group --sort-by completed-at,summary` shows the
 most recently completed tasks first across lists. Use `completed,completed-at`
@@ -160,7 +167,7 @@ Common edits:
 | Delete a task line | Delete that VTODO. |
 | Indent by two spaces | Make it a child of the preceding task. |
 | Reindent or unindent | Reparent or detach it. |
-| Move a root beneath another grouping heading | Change the grouped field. |
+| Move a root beneath another grouping heading | Change the field supplied by that heading. |
 | Add an explicit root marker | Override a conflicting heading. |
 | Reorder lines within one group | No semantic change. |
 
@@ -193,8 +200,10 @@ task to regroup after save.
 
 Only roots inherit headings because groups describe whole trees. Descendants
 retain their own markers and always inherit their parent's list. Completion is
-always controlled by `[ ]` / `[x]`. Unknown list names, malformed dates or
-category sets, and invalid fixed labels are rejected.
+always controlled by `[ ]` / `[x]`. `Current` and `Deferred` are display-only:
+edit the `+` marker (or a `start` heading) to change when a task becomes current.
+Unknown list names, malformed dates or category sets, and invalid fixed labels
+are rejected.
 
 With no grouping, roots render every field explicitly except an unambiguous
 list: when the session contains exactly one list, roots omit `@list` and new

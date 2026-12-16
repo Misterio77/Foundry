@@ -32,6 +32,13 @@ pub enum DateValue {
 }
 
 impl DateValue {
+    pub(crate) fn is_future(&self, context: &DateContext) -> bool {
+        match self {
+            Self::Date(date) => *date > context.now.date_naive(),
+            Self::DateTime(value) => value.instant > context.now,
+        }
+    }
+
     pub(crate) fn local_sort_millis(&self) -> i64 {
         let local = match self {
             Self::Date(date) => date.and_hms_milli_opt(23, 59, 59, 999).unwrap(),
@@ -537,6 +544,28 @@ mod tests {
         assert_eq!(date.friendly(&before), "tomorrow");
         assert_eq!(date.friendly(&after), "today");
         assert_eq!(date.canonical(), "2026-09-08");
+    }
+
+    #[test]
+    fn future_dates_follow_local_midnight_and_datetimes_follow_the_instant() {
+        let now = DateContext::in_timezone(
+            "America/Sao_Paulo",
+            Utc.with_ymd_and_hms(2026, 9, 8, 2, 59, 0).unwrap(),
+        )
+        .unwrap();
+        for (input, future) in [
+            ("2026-09-07", false),
+            ("2026-09-08", true),
+            ("2026-09-07 23:58", false),
+            ("2026-09-07 23:59", false),
+            ("2026-09-08T02:59:01Z", true),
+        ] {
+            assert_eq!(
+                parse_markdown_at(input, &now).unwrap().is_future(&now),
+                future,
+                "{input}"
+            );
+        }
     }
 
     #[test]
