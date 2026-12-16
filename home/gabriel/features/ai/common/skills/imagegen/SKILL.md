@@ -21,7 +21,8 @@ Useful flags:
 - `edit` takes `--image` one to five times, plus `--style-image`.
 - `--dry-run` validates arguments without spending quota. `--help` has the rest.
 
-Authentication uses `$CODEX_HOME/auth.json` or `~/.codex/auth.json` from
-`codex login`, not the agent provider's credentials. Do not read auth files into
-context. Do not automatically rerun failed requests: quota may already have been
+Foundry's build falls back to Pi's `openai-codex` OAuth credentials when
+`~/.codex/auth.json` is missing and no Codex home is configured. Use `--auth-file
+~/.pi/agent/auth.json` to select Pi explicitly. Only Pi refreshes its tokens.
+Do not read auth files into context. Do not automatically rerun failed requests: quota may already have been
 consumed. Inspect saved images and show them inline using Markdown.

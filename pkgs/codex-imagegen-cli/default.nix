@@ -15,6 +15,8 @@ python3Packages.buildPythonApplication {
     hash = "sha256-ZnSDWmTCg5jONUz9VoMm51vNGL86nFp8Uya9ob6ezS4=";
   };
 
+  patches = [./pi-auth.patch];
+
   # Upstream pins a newer hatchling, but does not require its newer features.
   postPatch = ''
     substituteInPlace pyproject.toml \

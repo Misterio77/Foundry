@@ -1,0 +1,62 @@
+--- a/codex_imagegen_cli/cli.py
++++ b/codex_imagegen_cli/cli.py
+@@ -239,1 +239,6 @@
+-    return _codex_home(args) / "auth.json"
++    path = _codex_home(args) / "auth.json"
++    if args.codex_home or os.environ.get("CODEX_HOME") or path.exists():
++        return path
++    agent_dir = os.environ.get("PI_CODING_AGENT_DIR") or "~/.pi/agent"
++    pi_path = Path(agent_dir).expanduser() / "auth.json"
++    return pi_path if pi_path.is_file() else path
+@@ -255,3 +260,14 @@
+     if not isinstance(data, dict):
+         raise CliError(f"Codex auth file must contain a JSON object: {auth_file}")
++    if "tokens" not in data and "openai-codex" in data:
++        pi = data["openai-codex"]
++        if not isinstance(pi, dict) or pi.get("type") != "oauth":
++            raise CliError("Use /login in Pi to authenticate openai-codex with OAuth.")
++        access = pi.get("access")
++        if not isinstance(access, str) or not access:
++            raise CliError("Missing Pi access token. Use /login in Pi.")
++        return {
++            "auth_mode": "pi",
++            "tokens": {"access_token": access, "account_id": pi.get("accountId")},
++        }
+     return data
+@@ -464,2 +480,5 @@
+ def _refresh_auth(auth: dict[str, Any], auth_file: Path, *, timeout: float) -> dict[str, Any]:
++    # Pi owns refresh-token rotation, including after an HTTP 401.
++    if auth.get("auth_mode") == "pi":
++        raise CliError("Pi access token expired or rejected. Refresh it in Pi or use /login.")
+     # A separate lock survives atomic auth.json replacement. Codex itself does not
+@@ -1151,1 +1170,2 @@
+-        "--auth-file", help="Path to Codex auth.json. Defaults to $CODEX_HOME/auth.json."
++        "--auth-file", help="Path to Codex or Pi auth.json. Without a configured Codex home, "
++        "try ~/.codex/auth.json then Pi's agent directory."
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -32,2 +32,24 @@
+ 
++def test_pi_auth(tmp_path, monkeypatch):
++    monkeypatch.setenv("HOME", str(tmp_path))
++    monkeypatch.delenv("CODEX_HOME", raising=False)
++    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path))
++    path = tmp_path / "auth.json"
++    pi = {"type": "oauth", "access": "abc", "accountId": "id", "refresh": "private"}
++    original = json.dumps({"openai-codex": pi})
++    path.write_text(original)
++    args = cli.argparse.Namespace(auth_file=None, codex_home=None, timeout=1)
++    auth, source = cli._load_ready_auth(args)
++    assert source == path
++    assert auth["tokens"] == {"access_token": "abc", "account_id": "id"}
++    with pytest.raises(cli.CliError, match="in Pi"):
++        cli._refresh_auth(auth, source, timeout=1)
++    assert path.read_text() == original
++    codex = tmp_path / ".codex"
++    codex.mkdir()
++    assert _auth_file(codex) == cli._auth_file(args)
++    args.auth_file = str(path)
++    assert cli._auth_file(args) == path
++
++
+ def _auth_file(tmp_path, access_token: str = "token"):
