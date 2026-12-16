@@ -60,7 +60,7 @@ A view combines ordered `group_by` and `sort_by` keys:
 | Purpose | Keys |
 |---|---|
 | Grouping | `list`, `completed`, `priority`, `due`, `start`, `categories` |
-| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `manual`, `due`, `start`, `priority`, `summary`, `description` |
+| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, `description` |
 
 The built-in default groups by list and sorts unfinished tasks first, then by
 priority and summary. Lists follow selected-list order. Missing dates and
@@ -68,7 +68,9 @@ manual ranks sort last; a specific time sorts before the all-day value on the
 same date. `--sort-by description,summary` sorts descriptions case-insensitively,
 puts tasks without a description last, and breaks ties by summary. Task identity
 is the final deterministic tie-breaker. `manual` reads `X-APPLE-SORT-ORDER`, but
-Markdown reordering does not write it.
+Markdown reordering does not write it. `smart` moves each due date forward in
+sort order by just under two days per step up in priority. Undated tasks come
+last, highest priority first; add `summary` to break ties by title.
 
 `todomd show --completed --no-group --sort-by completed-at,summary` shows the
 most recently completed tasks first across lists. Use `completed,completed-at`

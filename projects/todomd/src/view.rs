@@ -28,6 +28,7 @@ pub enum SortKey {
     ModifiedAt,
     Manual,
     Due,
+    Smart,
     Start,
     Priority,
     Summary,
@@ -262,6 +263,10 @@ fn task_order(
             SortKey::ModifiedAt => right.modified_at.cmp(&left.modified_at),
             SortKey::Manual => source_order[&left.id].cmp(&source_order[&right.id]),
             SortKey::Due => compare_date_values(left.due.as_ref(), right.due.as_ref()),
+            SortKey::Smart => match (smart_due_score(left), smart_due_score(right)) {
+                (None, None) => right.priority.cmp(&left.priority),
+                (left, right) => compare_optional(left, right),
+            },
             SortKey::Start => compare_date_values(left.start.as_ref(), right.start.as_ref()),
             SortKey::Priority => right.priority.cmp(&left.priority),
             SortKey::Summary => left
@@ -278,6 +283,14 @@ fn task_order(
         }
     }
     left.id.cmp(&right.id)
+}
+
+fn smart_due_score(task: &Task) -> Option<i64> {
+    // A full two-day gap still favors the earlier deadline.
+    const PRIORITY_STEP_MS: i64 = 2 * 24 * 60 * 60 * 1000 - 1;
+    task.due
+        .as_ref()
+        .map(|due| due.local_sort_millis() - PRIORITY_STEP_MS * task.priority as i64)
 }
 
 fn compare_date_values(
@@ -407,6 +420,62 @@ mod tests {
         let projected = project(&state, &flat);
         assert_eq!(projected[0].tasks[0].task.id.as_str(), "timed");
         assert_eq!(projected[1].tasks[0].task.id.as_str(), "all-day");
+    }
+
+    #[test]
+    fn smart_sort_trades_due_date_against_priority_and_leaves_ties_to_later_keys() {
+        let tasks = [
+            ("undated-low", "Alpha", None, Priority::Low),
+            ("undated-high", "Zulu", None, Priority::High),
+            (
+                "one-day-later",
+                "Zulu",
+                Some("2026-09-23"),
+                Priority::Medium,
+            ),
+            (
+                "two-days-later",
+                "Alpha",
+                Some("2026-09-24"),
+                Priority::Medium,
+            ),
+            ("z", "Alpha", Some("2026-09-22"), Priority::Low),
+            ("a", "Zulu", Some("2026-09-22"), Priority::Low),
+            ("timed", "Zulu", Some("2026-09-22 14:00"), Priority::Low),
+        ]
+        .into_iter()
+        .map(|(id, summary, due, priority)| Task {
+            due: due.map(date),
+            priority,
+            ..task(id, summary, None)
+        })
+        .collect();
+        let state = TaskState {
+            lists: vec![TaskList {
+                name: "Work".into(),
+                tasks,
+            }],
+        };
+        let view = View {
+            group_by: vec![],
+            sort_by: vec![SortKey::Smart, SortKey::Summary],
+        };
+        let ids: Vec<_> = project(&state, &view)
+            .into_iter()
+            .map(|tree| tree.tasks[0].task.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "one-day-later",
+                "timed",
+                "z",
+                "a",
+                "two-days-later",
+                "undated-high",
+                "undated-low"
+            ]
+        );
     }
 
     #[test]

@@ -11,11 +11,15 @@ in {
 
   xdg.configFile."todomd/config.toml".source = toml.generate "todomd-config.toml" {
     calendar_roots = lib.mapAttrsToList (_: c: c.local.path) config.accounts.calendar.accounts;
-    default_view = "default";
+    default_view = "lists";
     views = {
-      default = {
+      lists = {
         group_by = ["list"];
-        sort_by = ["completed" "completed-at" "priority" "due" "summary"];
+        sort_by = ["completed" "completed-at" "smart" "summary"];
+      };
+      flat = {
+        group_by = [];
+        sort_by = ["completed" "completed-at" "smart" "list" "summary"];
       };
       priority = {
         group_by = ["priority"];
@@ -24,10 +28,6 @@ in {
       agenda = {
         group_by = ["due"];
         sort_by = ["completed" "completed-at" "priority" "list" "summary"];
-      };
-      chronological = {
-        group_by = [];
-        sort_by = ["completed" "modified-at" "summary"];
       };
     };
     hooks.after_apply = [systemctl "--user" "start" "vdirsyncer-calendar_personal.service"];

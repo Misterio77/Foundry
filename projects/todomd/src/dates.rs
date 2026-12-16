@@ -32,6 +32,14 @@ pub enum DateValue {
 }
 
 impl DateValue {
+    pub(crate) fn local_sort_millis(&self) -> i64 {
+        let local = match self {
+            Self::Date(date) => date.and_hms_milli_opt(23, 59, 59, 999).unwrap(),
+            Self::DateTime(value) => value.local().naive_local(),
+        };
+        local.and_utc().timestamp_millis()
+    }
+
     pub fn canonical(&self) -> String {
         match self {
             Self::Date(date) => date.format("%Y-%m-%d").to_string(),

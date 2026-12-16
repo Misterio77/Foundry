@@ -93,7 +93,7 @@ Category sets form one group value; projection never duplicates a task into
 several groups. Missing fields receive explicit labels such as `No due date`.
 
 Sorting keys are `list`, `completed`, `completed-at`, `created-at`, `modified-at`,
-`manual`, `due`, `start`, `priority`, `summary`, and `description`. The `-at` keys
+`manual`, `due`, `smart`, `start`, `priority`, `summary`, and `description`. The `-at` keys
 sort UTC `COMPLETED`, `CREATED`, and `LAST-MODIFIED` timestamps respectively,
 newest first, missing or invalid last. Sorting is view-wide. Every sibling set is sorted
 recursively, every parent remains before its descendants, and task identity is
@@ -102,7 +102,9 @@ the final stable tie-breaker.
 Dates sort by local calendar date. On one date, specific times sort
 chronologically before the all-day value. Missing dates sort last. List sorting
 uses selected-list order; priority is high to none. Summaries and descriptions
-compare case-insensitively. Missing descriptions sort last.
+compare case-insensitively. Missing descriptions sort last. `smart` treats
+all-day deadlines as end-of-day and advances the resulting local due time by
+just under two days per priority step. Undated tasks sort last by priority.
 
 The default view groups by list and sorts by completion, priority, then summary.
 
