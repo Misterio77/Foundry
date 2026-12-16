@@ -13,7 +13,7 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-english = "0.2"
 chrono-tz = { version = "0.10", features = ["serde"] }
 clap = { version = "4.5", features = ["derive"] }
-clap_complete = "4.5"
+clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
 fs2 = "0.4"
 icalendar = "0.17.13"
 iana-time-zone = "0.1"

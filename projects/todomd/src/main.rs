@@ -1,8 +1,10 @@
+mod completion;
+
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::{Args, CommandFactory, Parser, Subcommand};
-use clap_complete::{Shell, generate};
+use clap::{Args, Parser, Subcommand};
+use clap_complete::{ArgValueCompleter, Shell};
 use todomd::{
     config::Config,
     edit, lsp,
@@ -86,6 +88,7 @@ struct ShowArgs {
     view: ViewArgs,
 
     /// Whole VTODO lists to print, in order [default: every list].
+    #[arg(num_args = 1.., add = ArgValueCompleter::new(completion::lists))]
     lists: Vec<String>,
 }
 
@@ -113,6 +116,7 @@ struct SessionSelectionArgs {
     view: ViewArgs,
 
     /// Whole VTODO lists to include, in document order [default: every list].
+    #[arg(num_args = 1.., add = ArgValueCompleter::new(completion::lists))]
     lists: Vec<String>,
 }
 
@@ -147,10 +151,10 @@ fn scope(completed: bool) -> Scope {
 }
 
 fn main() -> Result<()> {
+    completion::complete();
     let cli = Cli::parse();
     if let Some(shell) = cli.generate_completion {
-        generate(shell, &mut Cli::command(), "todomd", &mut std::io::stdout());
-        return Ok(());
+        return completion::generate(shell);
     }
     match cli.command {
         Some(Command::Lsp) => lsp::run(),

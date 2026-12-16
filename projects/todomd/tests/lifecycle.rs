@@ -96,29 +96,99 @@ impl Case {
     }
 }
 
-#[test]
-fn generates_completions_without_loading_configuration() {
+fn fish_completions(words: &[&str]) -> Vec<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_todomd"))
-        .args([
-            "--config",
-            "/definitely/missing",
-            "--generate-completion",
-            "fish",
-        ])
+        .env("XDG_CONFIG_HOME", "/definitely/missing")
+        .env("TODOMD_COMPLETE", "fish")
+        .env_remove("_CLAP_COMPLETE_INDEX")
+        .args(["--", "todomd"])
+        .args(words)
         .output()
         .unwrap();
-
     assert!(output.status.success(), "{}", output_text(&output));
-    let completion = String::from_utf8(output.stdout).unwrap();
-    assert!(completion.contains("complete -c todomd"));
-    assert!(completion.contains("-a \"edit\""));
-    assert!(completion.contains("-a \"session\""));
-    assert!(completion.contains("-a \"apply\""));
-    assert!(completion.contains("-l completed"));
-    assert!(completion.contains("-l view"));
-    assert!(completion.contains("-l group-by"));
-    assert!(completion.contains("-l sort-by"));
-    assert!(!completion.contains("-l watch"));
+    assert!(output.stderr.is_empty(), "{}", output_text(&output));
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| line.split('\t').next().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn generates_completions_without_loading_configuration() {
+    for shell in ["bash", "fish", "zsh"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_todomd"))
+            .args([
+                "--config",
+                "/definitely/missing",
+                "--generate-completion",
+                shell,
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", output_text(&output));
+        let script = String::from_utf8(output.stdout).unwrap();
+        assert!(script.contains("TODOMD_COMPLETE"));
+        assert!(script.contains("todomd --") || script.contains("\"todomd\" --"));
+    }
+
+    assert_eq!(fish_completions(&["ed"]), ["edit"]);
+    assert_eq!(fish_completions(&["ses"]), ["session"]);
+    assert_eq!(fish_completions(&["session", "ap"]), ["apply"]);
+    let options = fish_completions(&["show", "--"]);
+    for option in ["--completed", "--view", "--group-by", "--sort-by"] {
+        assert!(options.iter().any(|opt| opt == option));
+    }
+    assert!(!options.iter().any(|opt| opt == "--watch"));
+    assert!(fish_completions(&["show", "P"]).is_empty());
+}
+
+#[test]
+fn completes_live_list_names_only_in_list_positions() {
+    let case = Case::new(0);
+    let config = case.config.to_str().unwrap();
+    let extra = case.calendars.join("extra");
+    fs::create_dir(&extra).unwrap();
+    fs::write(extra.join("displayname"), "Reading List\n").unwrap();
+    fs::write(extra.join("broken.ics"), [0xff]).unwrap();
+
+    assert_eq!(
+        fish_completions(&["--config", config, "edit", "Re"]),
+        ["Reading List"]
+    );
+    assert_eq!(
+        fish_completions(&["show", "--config", config, "--completed", "P"]),
+        ["Personal", "Postgrad"]
+    );
+    assert_eq!(
+        fish_completions(&[
+            "session",
+            "create",
+            &format!("--config={config}"),
+            "--no-hooks",
+            "Personal",
+            "P"
+        ]),
+        ["Postgrad"]
+    );
+    assert!(fish_completions(&["--config", config, "show", "Reading List", "R"]).is_empty());
+    assert!(fish_completions(&["--config", config, "show", "--view", "Re"]).is_empty());
+    assert_eq!(
+        fish_completions(&["--config", config, "show", "--sort-by", "due,p"]),
+        ["due,priority"]
+    );
+    assert!(fish_completions(&["--config", config, "session", "apply", "Reading"]).is_empty());
+    assert_eq!(
+        fish_completions(&["--config", config, "show", r"Reading\ L"]),
+        ["Reading List"]
+    );
+
+    fs::write(extra.join("displayname"), "Recipes").unwrap();
+    assert_eq!(
+        fish_completions(&["--config", config, "show", "Re"]),
+        ["Recipes"]
+    );
+    assert!(!case.hook_log.exists());
 }
 
 #[test]

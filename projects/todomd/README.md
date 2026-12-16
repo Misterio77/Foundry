@@ -25,7 +25,9 @@ $ nix run github:Misterio77/Foundry#todomd -- edit Postgrad
 $ nix run .#todomd -- edit Postgrad
 ```
 
-The Nix package includes Bash, Fish, and Zsh completions.
+The Nix package includes Bash, Fish, and Zsh completions. Press Tab after
+`edit`, `show`, or `session create` to complete list names. Completions read
+the configured calendar roots, honor `--config`, and skip lists already selected.
 
 ## Configure
 
