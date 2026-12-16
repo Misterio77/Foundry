@@ -41,8 +41,12 @@ group_by = ["list"]
 sort_by = ["completed", "priority", "summary"]
 
 [views.agenda]
-group_by = ["due", "list"]
-sort_by = ["due", "priority", "summary"]
+group_by = ["due"]
+sort_by = ["completed", "completed-at", "priority", "list", "summary"]
+
+[views.focus]
+group_by = ["deferred", "due-window"]
+sort_by = ["completed", "completed-at", "smart", "list", "summary"]
 
 [views.flat]
 group_by = []
@@ -64,8 +68,8 @@ one or more `sort_by` keys, in order:
 
 | Purpose | Keys |
 |---|---|
-| Grouping | `list`, `completed`, `deferred`, `priority`, `due`, `start`, `categories` |
-| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `deferred`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, `description` |
+| Grouping | `list`, `completed`, `deferred`, `priority`, `due`, `due-window`, `start`, `categories` |
+| Sorting | `list`, `completed`, `completed-at`, `created-at`, `modified-at`, `deferred`, `manual`, `due`, `due-window`, `smart`, `start`, `priority`, `summary`, `description` |
 
 The built-in default groups by list and sorts unfinished tasks first, then by
 priority and summary. Lists follow selected-list order. Missing dates and
@@ -80,8 +84,12 @@ last, highest priority first; add `summary` to break ties by title.
 `deferred` puts **Current** tasks before **Deferred** tasks. Only tasks with a
 future start are deferred. A task becomes current at local midnight on its start
 date or at its exact start time. Tasks without a start are always current.
-Use `group_by = ["deferred", "due"]` to group each section by due date, or
-`sort_by = ["deferred", "smart"]` to put deferred tasks last within each group.
+Use `sort_by = ["deferred", "smart"]` to put deferred tasks last within each group.
+
+`due-window` groups or sorts by local calendar day: **Overdue**, **Today**,
+**Tomorrow**, **Next 7 days** (2–7 days from today), **Later**, **No due date**.
+A task due this morning stays under **Today** until midnight. The example `focus`
+view uses `smart` to rank tasks within each window.
 
 `todomd show --completed --no-group --sort-by completed-at,summary` shows the
 most recently completed tasks first across lists. Use `completed,completed-at`
@@ -200,10 +208,12 @@ task to regroup after save.
 
 Only roots inherit headings because groups describe whole trees. Descendants
 retain their own markers and always inherit their parent's list. Completion is
-always controlled by `[ ]` / `[x]`. `Current` and `Deferred` are display-only:
-edit the `+` marker (or a `start` heading) to change when a task becomes current.
-Unknown list names, malformed dates or category sets, and invalid fixed labels
-are rejected.
+always controlled by `[ ]` / `[x]`. Unknown list names, malformed dates or
+category sets, and invalid fixed labels are rejected.
+
+`deferred` and `due-window` headings are display-only. In the example `focus`
+view, edit `+` and `-` markers to change dates. In `agenda`, the exact `due`
+heading supplies the due date, so moving a root to a different date reschedules it.
 
 With no grouping, roots render every field explicitly except an unambiguous
 list: when the session contains exactly one list, roots omit `@list` and new

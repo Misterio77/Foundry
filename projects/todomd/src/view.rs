@@ -12,14 +12,14 @@ use crate::{
 pub(crate) const MAX_HEADING_DEPTH: usize = 6;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ValueEnum)]
-#[serde(rename_all = "lowercase")]
-#[value(rename_all = "lower")]
+#[serde(rename_all = "kebab-case")]
 pub enum GroupKey {
     List,
     Completed,
     Deferred,
     Priority,
     Due,
+    DueWindow,
     Start,
     Categories,
 }
@@ -35,6 +35,7 @@ pub enum SortKey {
     Deferred,
     Manual,
     Due,
+    DueWindow,
     Smart,
     Start,
     Priority,
@@ -82,6 +83,16 @@ fn validate_unique<T: Ord>(name: &str, keys: &[T], empty_allowed: bool) -> Resul
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum DueWindow {
+    Overdue,
+    Today,
+    Tomorrow,
+    NextSevenDays,
+    Later,
+    Undated,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GroupValue {
     List(usize, String),
@@ -89,6 +100,7 @@ enum GroupValue {
     Deferred(bool),
     Priority(Priority),
     Due(Option<String>),
+    DueWindow(DueWindow),
     Start(Option<String>),
     Categories(Vec<String>),
 }
@@ -106,7 +118,12 @@ impl GroupValue {
             Self::Priority(Priority::Low) => "Low priority".into(),
             Self::Priority(Priority::None) => "No priority".into(),
             Self::Due(Some(value)) => value.clone(),
-            Self::Due(None) => "No due date".into(),
+            Self::Due(None) | Self::DueWindow(DueWindow::Undated) => "No due date".into(),
+            Self::DueWindow(DueWindow::Overdue) => "Overdue".into(),
+            Self::DueWindow(DueWindow::Today) => "Today".into(),
+            Self::DueWindow(DueWindow::Tomorrow) => "Tomorrow".into(),
+            Self::DueWindow(DueWindow::NextSevenDays) => "Next 7 days".into(),
+            Self::DueWindow(DueWindow::Later) => "Later".into(),
             Self::Start(Some(value)) => value.clone(),
             Self::Start(None) => "No start date".into(),
             Self::Categories(categories) if categories.is_empty() => "No categories".into(),
@@ -231,6 +248,19 @@ fn is_deferred(task: &Task, context: &DateContext) -> bool {
         .is_some_and(|start| start.is_future(context))
 }
 
+fn due_window(task: &Task, context: &DateContext) -> DueWindow {
+    let Some(due) = &task.due else {
+        return DueWindow::Undated;
+    };
+    match due.days_from_today(context) {
+        ..0 => DueWindow::Overdue,
+        0 => DueWindow::Today,
+        1 => DueWindow::Tomorrow,
+        2..=7 => DueWindow::NextSevenDays,
+        _ => DueWindow::Later,
+    }
+}
+
 fn group_value(
     key: GroupKey,
     task: &Task,
@@ -244,6 +274,7 @@ fn group_value(
         GroupKey::Deferred => GroupValue::Deferred(is_deferred(task, context)),
         GroupKey::Priority => GroupValue::Priority(task.priority),
         GroupKey::Due => GroupValue::Due(task.due.as_ref().map(|value| value.canonical())),
+        GroupKey::DueWindow => GroupValue::DueWindow(due_window(task, context)),
         GroupKey::Start => GroupValue::Start(task.start.as_ref().map(|value| value.canonical())),
         GroupKey::Categories => GroupValue::Categories(task.categories.clone()),
     }
@@ -261,6 +292,9 @@ fn group_order(left: &[GroupValue], right: &[GroupValue], keys: &[GroupKey]) -> 
             }
             (GroupKey::Priority, GroupValue::Priority(left), GroupValue::Priority(right)) => {
                 right.cmp(left)
+            }
+            (GroupKey::DueWindow, GroupValue::DueWindow(left), GroupValue::DueWindow(right)) => {
+                left.cmp(right)
             }
             (GroupKey::Due, GroupValue::Due(left), GroupValue::Due(right))
             | (GroupKey::Start, GroupValue::Start(left), GroupValue::Start(right)) => {
@@ -299,6 +333,7 @@ fn task_order(
             SortKey::Deferred => is_deferred(left, context).cmp(&is_deferred(right, context)),
             SortKey::Manual => source_order[&left.id].cmp(&source_order[&right.id]),
             SortKey::Due => compare_date_values(left.due.as_ref(), right.due.as_ref()),
+            SortKey::DueWindow => due_window(left, context).cmp(&due_window(right, context)),
             SortKey::Smart => match (smart_due_score(left), smart_due_score(right)) {
                 (None, None) => right.priority.cmp(&left.priority),
                 (left, right) => compare_optional(left, right),
@@ -474,6 +509,55 @@ mod tests {
             .map(|item| item.task.id.as_str())
             .collect();
         assert_eq!(ids, ["now", "b", "c", "a"]);
+    }
+
+    #[test]
+    fn due_windows_use_local_days_and_leave_ties_to_later_keys() {
+        let now = DateContext::in_timezone(
+            "America/Sao_Paulo",
+            Utc.with_ymd_and_hms(2026, 9, 23, 2, 0, 0).unwrap(),
+        )
+        .unwrap();
+        let cases = [
+            ("overdue", Some("2026-09-21"), "Overdue"),
+            ("late tonight", Some("2026-09-23T02:59:00Z"), "Today"),
+            ("this morning", Some("2026-09-22 12:00"), "Today"),
+            ("tomorrow", Some("2026-09-23"), "Tomorrow"),
+            ("seven days", Some("2026-09-29"), "Next 7 days"),
+            ("two days", Some("2026-09-24"), "Next 7 days"),
+            ("eight days", Some("2026-09-30"), "Later"),
+            ("undated", None, "No due date"),
+        ];
+        let tasks = cases
+            .into_iter()
+            .rev()
+            .map(|(id, due, _)| Task {
+                due: due.map(date),
+                ..task(id, id, None)
+            })
+            .collect();
+        let state = TaskState {
+            lists: vec![TaskList {
+                name: "Work".into(),
+                tasks,
+            }],
+        };
+        let grouped = View {
+            group_by: vec![GroupKey::DueWindow],
+            sort_by: vec![SortKey::Summary],
+        };
+        let flat = View {
+            group_by: vec![],
+            sort_by: vec![SortKey::DueWindow, SortKey::Summary],
+        };
+
+        let groups = project(&state, &grouped, &now);
+        let sorted = project(&state, &flat, &now);
+        for (index, (id, _, label)) in cases.into_iter().enumerate() {
+            assert_eq!(groups[index].headings, [label]);
+            assert_eq!(groups[index].tasks[0].task.id.as_str(), id);
+            assert_eq!(sorted[index].tasks[0].task.id.as_str(), id);
+        }
     }
 
     #[test]

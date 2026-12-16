@@ -730,7 +730,7 @@ fn explicit_session_apply_accepts_inbound_and_canonicalizes_noop_edits() {
 }
 
 #[test]
-fn deferred_headings_do_not_supply_or_override_start_dates() {
+fn deferred_and_due_window_headings_do_not_supply_or_override_dates() {
     let case = Case::new(0);
     fs::write(
         case.calendars.join("Personal/later.ics"),
@@ -745,9 +745,9 @@ fn deferred_headings_do_not_supply_or_override_start_dates() {
             "session",
             "create",
             "--group-by",
-            "deferred,due",
+            "deferred,due-window",
             "--sort-by",
-            "deferred,smart",
+            "due-window,smart",
             "Personal",
         ])
         .output()
@@ -757,12 +757,13 @@ fn deferred_headings_do_not_supply_or_override_start_dates() {
     let path = session.join("tasks.md");
     let original = fs::read_to_string(&path).unwrap();
     assert!(original.starts_with("# Current\n\n## No due date\n"));
-    assert!(original.contains("# Deferred\n\n## 9999-12-31\n\n- [ ] +9999-12-31 Later"));
+    assert!(original.contains("# Deferred\n\n## Later\n\n- [ ] -9999-12-31 +9999-12-31 Later"));
 
-    let swapped =
-        original
-            .replacen("# Deferred", "# Current", 1)
-            .replacen("# Current", "# Deferred", 1);
+    let swapped = original
+        .replacen("# Deferred", "# Current", 1)
+        .replacen("# Current", "# Deferred", 1)
+        .replace("## No due date", "## Tomorrow")
+        .replace("## Later", "## No due date");
     fs::write(&path, swapped).unwrap();
     let applied = case
         .base("false")

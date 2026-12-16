@@ -21,12 +21,12 @@ in {
         group_by = [];
         sort_by = ["completed" "completed-at" "smart" "list" "summary"];
       };
-      priority = {
-        group_by = ["priority"];
-        sort_by = ["completed" "completed-at" "due" "list" "summary"];
+      focus = {
+        group_by = ["deferred" "due-window"];
+        sort_by = ["completed" "completed-at" "smart" "list" "summary"];
       };
       agenda = {
-        group_by = ["deferred" "due"];
+        group_by = ["due"];
         sort_by = ["completed" "completed-at" "priority" "list" "summary"];
       };
     };

@@ -54,14 +54,23 @@ impl DateValue {
         }
     }
 
-    pub fn friendly(&self, context: &DateContext) -> String {
-        let (date, time) = match self {
+    fn local_parts(&self, context: &DateContext) -> (NaiveDate, Option<NaiveTime>) {
+        match self {
             Self::Date(date) => (*date, None),
             Self::DateTime(value) => {
                 let local = value.instant.with_timezone(&context.timezone);
                 (local.date_naive(), Some(local.time()))
             }
-        };
+        }
+    }
+
+    pub(crate) fn days_from_today(&self, context: &DateContext) -> i64 {
+        let (date, _) = self.local_parts(context);
+        (date - context.now.date_naive()).num_days()
+    }
+
+    pub fn friendly(&self, context: &DateContext) -> String {
+        let (date, time) = self.local_parts(context);
         let today = context.now.date_naive();
         let days = (date - today).num_days();
         let day = match days {

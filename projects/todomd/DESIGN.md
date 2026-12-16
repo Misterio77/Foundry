@@ -78,9 +78,9 @@ six heading levels.
 
 ### Projection
 
-Grouping keys are `list`, `completed`, `deferred`, `priority`, `due`, `start`,
-and `categories`. They are evaluated on roots from left to right. The resulting
-tuple orders groups before `sort_by` is considered.
+Grouping keys are `list`, `completed`, `deferred`, `priority`, `due`,
+`due-window`, `start`, and `categories`. They are evaluated on roots from left
+to right. The resulting tuple orders groups before `sort_by` is considered.
 
 Natural group order is:
 
@@ -91,22 +91,27 @@ Natural group order is:
 | `deferred` | current, deferred |
 | `priority` | high, medium, low, none |
 | `due`, `start` | ascending, missing last |
+| `due-window` | Overdue, Today, Tomorrow, Next 7 days, Later, No due date |
 | `categories` | complete sorted set, empty last |
 
 Category sets form one group value; projection never duplicates a task into
 several groups. Missing fields receive explicit labels such as `No due date`.
 
 Sorting keys are `list`, `completed`, `completed-at`, `created-at`, `modified-at`,
-`deferred`, `manual`, `due`, `smart`, `start`, `priority`, `summary`, and
-`description`. The `-at` keys sort UTC `COMPLETED`, `CREATED`, and
+`deferred`, `manual`, `due`, `due-window`, `smart`, `start`, `priority`,
+`summary`, and `description`. The `-at` keys sort UTC `COMPLETED`, `CREATED`, and
 `LAST-MODIFIED` timestamps respectively, newest first, missing or invalid last.
 Sorting is view-wide. Every sibling set is sorted recursively, every parent
 remains before its descendants, and task identity is the final stable tie-breaker.
 
-`deferred` uses one local clock snapshot per projection for both grouping and
-sorting. A task is `Deferred` if its date-only start is after today or its timed
-start is strictly after now. All other tasks, including those without a start,
-are `Current` and come first.
+`deferred` and `due-window` share one local clock snapshot per projection for
+both grouping and sorting. A task is `Deferred` if its date-only start is after
+today or its timed start is strictly after now. All other tasks, including those
+without a start, are `Current` and come first.
+
+`due-window` compares local calendar dates, not elapsed hours. `Overdue` means
+before today. `Next 7 days` covers days 2 through 7 inclusive, after `Tomorrow`.
+Dates within a window compare equal, leaving ties to subsequent keys.
 
 Dates sort by local calendar date. On one date, specific times sort
 chronologically before the all-day value. Missing dates sort last. List sorting
@@ -187,15 +192,15 @@ unambiguous; multi-list documents without list grouping require `@list`.
 An explicit conflicting marker wins and causes the task to move to its canonical
 group after save.
 
-Completion and deferral headings are display-only. The checkbox controls
-completion. Deferral never supplies a start or hides its marker; only `start`
-grouping does that. Descendants never inherit heading fields; they retain
+Completion, deferral, and due-window headings are display-only. The checkbox
+controls completion. Only `start` and `due` headings supply dates and hide the
+corresponding markers. Descendants never inherit heading fields; they retain
 their own markers and inherit only list membership from the parent.
 
 Grouping labels are strict parse tokens:
 
 - lists must name selected lists;
-- priority, completion, and deferral labels must match canonical labels;
+- priority, completion, deferral, and due-window labels must match canonical labels;
 - dates must parse as date input or use their canonical missing label; and
 - categories must use canonical bracket syntax or `No categories`.
 

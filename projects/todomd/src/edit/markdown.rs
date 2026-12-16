@@ -326,6 +326,12 @@ fn parse_heading_value(
             "No due date",
             date_context,
         )?)),
+        view::GroupKey::DueWindow => match label {
+            "Overdue" | "Today" | "Tomorrow" | "Next 7 days" | "Later" | "No due date" => {
+                Ok(HeadingValue::DisplayOnly)
+            }
+            _ => bail!("unknown due-window grouping {label:?}"),
+        },
         view::GroupKey::Start => Ok(HeadingValue::Start(parse_heading_date(
             label,
             "No start date",
