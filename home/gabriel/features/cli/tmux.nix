@@ -48,7 +48,11 @@ in {
       set -g set-titles-string '#{pane_title} — #{?#{==:#{@base},},#S,#{@base}}'
 
       # Status left shows the base session name, not the disposable view
+      set -g status-left-length 40
       set -g status-left ' #{?#{==:#{@base},},#S,#{@base}} '
+
+      set -g status-right-length 80
+      set -g status-right '#{?window_bigger,[#{window_offset_x}#,#{window_offset_y}] ,}"#{=48:pane_title}" %H:%M %d-%b-%y'
 
       # Theme tmux UI from the active colorscheme
       set -g status-style 'bg=${c.surface},fg=${c.on_surface}'
