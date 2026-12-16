@@ -23,13 +23,13 @@ in {
     context = builtins.readFile ../common/context.md + "\n" + builtins.readFile ./context.md;
     settings = {
       tuiMode = "regular";
-      defaultProvider = "openai";
+      defaultProvider = "openai-codex";
       defaultModel = "gpt-6.2-sol";
       enabledModels = [
-        "openai/gpt-6.3-astra"
-        "openai/gpt-6.2-sol"
-        "openai/gpt-6.1-terra"
-        "openai/gpt-6-luna"
+        "openai-codex/gpt-6.3-astra"
+        "openai-codex/gpt-6.2-sol"
+        "openai-codex/gpt-6.1-terra"
+        "openai-codex/gpt-6-luna"
         "openrouter/~deepseek/deepseek-flash-latest"
       ];
       skills = [../common/skills];
