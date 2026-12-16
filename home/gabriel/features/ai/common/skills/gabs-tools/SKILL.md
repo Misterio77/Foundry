@@ -307,6 +307,7 @@ All mail in `new/` has already been synced by mbsync — `new/` and `cur/` both 
 | `S` | Seen (read) |
 | `F` | Flagged (important/starred) |
 | `R` | Replied |
+| `T` | Trashed (marked deleted) |
 
 Flags can combine, e.g. `,FRS` = Flagged + Replied + Seen.
 
@@ -319,7 +320,14 @@ f="${src##*/}" && mv "$src" "$dest/${f//,U=[0-9]*:/:}"
 
 ### Reading email — workflow
 
-1. **Get an overview first.** Use `rg '^(Subject|From|Date):'` across `Inbox/cur/` to survey what's there before reading bodies.
+1. **Survey headers first.** For recent activity, search `cur/` and `new/` in every mailbox under `~/Mail`, including Trash and messages flagged `T`. Check both mtime (content) and ctime (moves and flag changes), not message dates or filename timestamps. Use the last check-in as the cutoff when known.
+
+   ```bash
+   since='24 hours ago'
+   find ~/Mail -type f \( -path '*/cur/*' -o -path '*/new/*' \) \
+     \( -newermt "$since" -o -newerct "$since" \) \
+     -exec rg -H -i -m3 '^(Subject|From|Date):' {} +
+   ```
 
 2. **Check size before reading.** Some emails contain huge base64-encoded attachments (especially .docx, PDFs, images). List with `ls -lS` first, then read only a leading slice. With the file tools that means `read` with `limit=160`; from bash, `sed -n '1,160p' <file>`. Emails with attachments often stretch to 500+ lines.
 
@@ -336,24 +344,7 @@ f="${src##*/}" && mv "$src" "$dest/${f//,U=[0-9]*:/:}"
 
 5. **Flagged emails are worth highlighting.** When summarizing, call out emails with `F` in the flags — Gabs intentionally marks these as important.
 
-6. **Sort order.** Files sort by the Unix timestamp prefix in the filename, so `ls` order is chronological.
-
-### Example: reading all inbox email
-
-```bash
-# Step 1: overview
-rg --no-heading '^(Subject|From|Date):' ~/Mail/personal/Inbox/cur/ ~/Mail/usp/Inbox/cur/
-
-# Step 2: sizes first, then a leading slice
-ls -lS ~/Mail/personal/Inbox/cur/ | head
-sed -n '1,160p' ~/Mail/personal/Inbox/cur/<file>
-
-# Step 3: full decoded body when the raw message is base64 or quoted-printable
-python3 -c '
-import email, email.policy, pathlib, sys
-m = email.message_from_bytes(pathlib.Path(sys.argv[1]).read_bytes(), policy=email.policy.default)
-print(m.get_body(("plain", "html")).get_content())' ~/Mail/personal/Inbox/cur/<file>
-```
+6. **Thread context.** Follow `In-Reply-To` and `References` to older messages by `Message-ID` across mailboxes, without the time cutoff.
 
 ### Sending email
 
