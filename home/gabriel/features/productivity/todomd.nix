@@ -19,7 +19,7 @@ in {
       };
       flat = {
         group_by = [];
-        sort_by = ["completed" "completed-at" "smart" "list" "summary"];
+        sort_by = ["completed" "completed-at" "deferred" "smart" "list" "summary"];
       };
       focus = {
         group_by = ["deferred" "due-window"];
@@ -27,7 +27,7 @@ in {
       };
       agenda = {
         group_by = ["due"];
-        sort_by = ["completed" "completed-at" "priority" "list" "summary"];
+        sort_by = ["completed" "completed-at" "deferred" "priority" "list" "summary"];
       };
     };
     hooks.after_apply = [systemctl "--user" "start" "vdirsyncer-calendar_personal.service"];
