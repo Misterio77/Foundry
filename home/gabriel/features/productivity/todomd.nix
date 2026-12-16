@@ -17,9 +17,9 @@ in {
         group_by = ["list"];
         sort_by = ["completed" "completed-at" "deferred" "smart" "summary"];
       };
-      flat = {
-        group_by = [];
-        sort_by = ["completed" "completed-at" "deferred" "smart" "list" "summary"];
+      priority = {
+        group_by = ["priority"];
+        sort_by = ["completed" "completed-at" "deferred" "due" "list" "summary"];
       };
       focus = {
         group_by = ["deferred" "due-window"];
