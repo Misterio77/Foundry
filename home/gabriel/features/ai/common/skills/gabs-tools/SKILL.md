@@ -42,6 +42,9 @@ complete; say which source you checked. Assume due dates as work deadlines
 during usual operations, but also check the calendar for a hard deadline if the
 due date seems to be always changing or if it conflicts with other state.
 
+When Gabs asks to check WhatsApp for plans or commitments, use the `whatsapp`
+skill. Don't scan chats during routine check-ins.
+
 ### Reading
 
 `todomd show` prints tasks as JSON. It is read-only: no editor, no hooks, no

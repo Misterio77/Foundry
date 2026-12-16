@@ -13,6 +13,7 @@
   materia-theme = pkgs.callPackage ./materia-theme {};
   hyprbars = pkgs.callPackage ./hyprbars {};
   runescape = pkgs.callPackage ./runescape {};
+  wacli = pkgs.callPackage ./wacli {};
 
   # Foundry projects
   website = pkgs.callPackage ../projects/website {};
