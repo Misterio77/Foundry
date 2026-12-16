@@ -100,6 +100,10 @@ in {
   };
 
   xdg.configFile."tmux/tmux.conf".onChange = ''
-    ${tmux} list-sessions >/dev/null 2>&1 && ${tmux} source-file "$HOME/.config/tmux/tmux.conf" || true
+    (
+      # Theme timers run without the shell's Home Manager session variables.
+      export TMUX_TMPDIR="''${TMUX_TMPDIR:-${config.home.sessionVariables.TMUX_TMPDIR}}"
+      ${tmux} list-sessions >/dev/null 2>&1 && ${tmux} source-file "$HOME/.config/tmux/tmux.conf" || true
+    )
   '';
 }
