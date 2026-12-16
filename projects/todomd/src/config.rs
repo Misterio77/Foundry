@@ -88,24 +88,24 @@ impl Config {
         let name = name.unwrap_or(&self.default_view);
         match self.views.get(name) {
             Some(view) => Ok(view.clone()),
-            None if name == "default" => Ok(View::default()),
+            None if self.views.is_empty() && name == "default" => Ok(View::default()),
             None => bail!("unknown view {name:?}"),
         }
     }
 
     pub fn view_names(&self) -> Vec<String> {
-        let mut names = self.views.keys().cloned().collect::<Vec<_>>();
-        if !self.views.contains_key("default") {
-            names.insert(0, "default".into());
+        if self.views.is_empty() {
+            return vec![default_view_name()];
         }
-        names
+        self.views.keys().cloned().collect()
     }
 
     fn validate_views(&self) -> Result<()> {
         for (name, view) in &self.views {
             view.validate(&format!("views.{name}"))?;
         }
-        self.view(None)?;
+        self.view(None)
+            .context("set default_view to a configured view or define [views.default]")?;
         Ok(())
     }
 }
@@ -182,6 +182,8 @@ mod tests {
         .unwrap();
 
         let config = Config::load(Some(&path)).unwrap();
+        assert_eq!(config.view_names(), ["agenda"]);
+        assert!(config.view(Some("default")).is_err());
         let view = config.view(None).unwrap();
         assert_eq!(view.group_by, [GroupKey::Due]);
         assert_eq!(
@@ -206,6 +208,7 @@ mod tests {
     fn rejects_invalid_views() {
         for contents in [
             "default_view = \"missing\"\n",
+            "[views.flat]\ngroup_by = []\nsort_by = [\"summary\"]\n",
             "[views.bad]\ngroup_by = []\nsort_by = []\n",
             "[views.bad]\ngroup_by = [\"list\", \"list\"]\nsort_by = [\"summary\"]\n",
         ] {

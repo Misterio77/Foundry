@@ -55,6 +55,10 @@ after_apply = ["systemctl", "--user", "start", "vdirsyncer-calendar_personal.ser
 Each `calendar_roots` entry contains vdir collection directories with `.ics`
 files and a `displayname` file. Paths support `~`.
 
+With no views configured, `todomd` provides a built-in `default` view. Once you
+configure any views, only those names are available. Set `default_view` to one
+of them or define `[views.default]` to use it at startup.
+
 A view combines ordered `group_by` and `sort_by` keys:
 
 | Purpose | Keys |

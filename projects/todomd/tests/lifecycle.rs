@@ -51,6 +51,9 @@ impl Case {
             &config,
             format!(
                 "calendar_roots = [{calendars:?}]\n\
+                 [views.default]\n\
+                 group_by = [\"list\"]\n\
+                 sort_by = [\"completed\", \"priority\", \"summary\"]\n\
                  [views.flat]\n\
                  group_by = []\n\
                  sort_by = [\"due\", \"summary\"]\n\

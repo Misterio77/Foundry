@@ -64,8 +64,10 @@ Resolution precedence is:
 
 1. explicit `--group-by`, `--no-group`, or `--sort-by` fields;
 2. `--view NAME`;
-3. configured `default_view`; and
-4. the built-in default.
+3. configured `default_view`, which defaults to the name `default`.
+
+The built-in `default` exists only when no views are configured. Otherwise the
+startup name must resolve to a configured view, even when `--view` is supplied.
 
 The resolved `View`, not merely its name, is stored in live metadata so an open
 session remains reproducible after configuration changes.
