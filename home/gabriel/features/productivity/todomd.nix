@@ -19,11 +19,11 @@ in {
       };
       priority = {
         group_by = ["priority"];
-        sort_by = ["completed" "completed-at" "deferred" "due" "list" "summary"];
+        sort_by = ["completed" "completed-at" "deferred" "smart" "list" "summary"];
       };
       due = {
         group_by = ["due"];
-        sort_by = ["completed" "completed-at" "deferred" "priority" "list" "summary"];
+        sort_by = ["completed" "completed-at" "deferred" "smart" "list" "summary"];
       };
       focus = {
         group_by = ["deferred" "due-window"];
