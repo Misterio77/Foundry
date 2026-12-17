@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuAction;
+import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.DecorativeObjectDespawned;
 import net.runelite.api.events.DecorativeObjectSpawned;
 import net.runelite.api.events.GameObjectDespawned;
@@ -17,6 +18,7 @@ import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.WidgetLoaded;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.config.ConfigManager;
@@ -196,6 +198,16 @@ public class RuneLiteQueryPlugin extends Plugin
 			|| action == MenuAction.GAME_OBJECT_THIRD_OPTION
 			|| action == MenuAction.GAME_OBJECT_FOURTH_OPTION
 			|| action == MenuAction.GAME_OBJECT_FIFTH_OPTION;
+	}
+
+	@Subscribe
+	public void onAnimationChanged(AnimationChanged event)
+	{
+		if (event.getActor() == client.getLocalPlayer() && event.getActor().getAnimation() == AnimationID.TOG_DRINK_BOWL
+			&& client.getGameState() == GameState.LOGGED_IN)
+		{
+			snapshots.recordTearsRun();
+		}
 	}
 
 	@Subscribe

@@ -37,7 +37,11 @@ while on Miscellania or Etceteria, and the visible Tears of Guthix quest
 journal. Open that journal to check both the weekly wait and XP/QP requirement.
 The plugin saves the time the Resources Collected screen opens in the character's
 RuneLite profile. `miscellania.lastObservedCollection` works off-island and counts
-full 24-hour periods, not production ticks. Collections on other clients may be missed.
+full 24-hour periods, not production ticks. `tearsOfGuthix.lastObservedRun` uses
+the local player's bowl-drinking animation to save the time, total XP and quest
+points per character. Eligibility estimates require the seventh UTC midnight and
+either 100,000 XP or one new quest point. Runs on other clients may be missed;
+prefer the live journal over the estimate.
 
 Responses retain explicit game-state, availability, freshness, paging,
 partiality, and truncation metadata. Logged-out or unavailable data is a

@@ -11,6 +11,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class RecurringActivityReaderTest
 {
@@ -40,6 +41,24 @@ public class RecurringActivityReaderTest
 	}
 
 	@Test
+	public void tearsRequiresMidnightAndEitherProgressThreshold()
+	{
+		String saved = Instant.parse("2026-01-01T23:59:00Z").toEpochMilli() + ":3000000000:80";
+		Instant reset = Instant.parse("2026-01-08T00:00:00Z");
+		assertFalse(RecurringActivityReader.tearsHistory(saved, reset.minusSeconds(1), 3_000_100_000L, 81)
+			.get("estimatedEligible").getAsBoolean());
+		assertFalse(RecurringActivityReader.tearsHistory(saved, reset, 3_000_099_999L, 80)
+			.get("estimatedEligible").getAsBoolean());
+		assertTrue(RecurringActivityReader.tearsHistory(saved, reset, 3_000_100_000L, 80)
+			.get("estimatedEligible").getAsBoolean());
+		assertTrue(RecurringActivityReader.tearsHistory(saved, reset, 3_000_000_000L, 81)
+			.get("estimatedEligible").getAsBoolean());
+		assertFalse(RecurringActivityReader.tearsHistory(saved, reset, 100, 81).has("estimatedEligible"));
+		assertFalse(RecurringActivityReader.tearsHistory("bad:xp:qp", reset, 100, 81).has("estimatedEligible"));
+		assertFalse(read("").getAsJsonObject("tearsOfGuthix").getAsJsonObject("lastObservedRun").has("estimatedEligible"));
+	}
+
+	@Test
 	public void readsOnlyTearsJournal()
 	{
 		JsonObject tears = read("<col=ff0000>Tears of Guthix</col>").getAsJsonObject("tearsOfGuthix");
@@ -52,6 +71,7 @@ public class RecurringActivityReaderTest
 		Client client = (Client) Proxy.newProxyInstance(Client.class.getClassLoader(), new Class<?>[]{Client.class},
 			(proxy, method, args) ->
 			{
+				if (method.getName().equals("getOverallExperience")) return 100L;
 				if (method.getName().equals("getWidget"))
 				{
 					return (int) args[0] == InterfaceID.Questjournal.TITLE ? widget(title) : widget("");

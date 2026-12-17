@@ -4,10 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import net.runelite.api.Client;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.config.ConfigManager;
@@ -16,6 +18,7 @@ import net.runelite.client.util.Text;
 final class RecurringActivityReader
 {
 	private static final String GROUP = "runeliteQuery";
+	private static final String TEARS_KEY = "lastTearsRun";
 	private static final String COLLECTION_KEY = "lastKingdomCollection";
 	private final Client client;
 	private final ConfigManager config;
@@ -98,9 +101,51 @@ final class RecurringActivityReader
 		return result;
 	}
 
+	void recordTearsRun()
+	{
+		// Keep the timestamp and both baselines together across profile syncs.
+		config.setRSProfileConfiguration(GROUP, TEARS_KEY, System.currentTimeMillis() + ":"
+			+ client.getOverallExperience() + ":" + client.getVarpValue(VarPlayerID.QP));
+	}
+
+	static JsonObject tearsHistory(String saved, Instant now, long xp, int qp)
+	{
+		JsonObject history = new JsonObject();
+		history.addProperty("availability", "unavailable");
+		if (saved == null) return history;
+		String[] parts = saved.split(":", -1);
+		if (parts.length != 3) return history;
+		try
+		{
+			Instant last = Instant.ofEpochMilli(Long.parseLong(parts[0]));
+			long baseXp = Long.parseLong(parts[1]);
+			int baseQp = Integer.parseInt(parts[2]);
+			if (!last.isAfter(Instant.EPOCH) || last.isAfter(now) || baseXp <= 0 || baseQp <= 0
+				|| xp < baseXp || qp < baseQp) return history;
+
+			Instant reset = last.truncatedTo(ChronoUnit.DAYS).plus(7, ChronoUnit.DAYS);
+			boolean progress = xp - baseXp >= 100_000 || qp > baseQp;
+			history.addProperty("availability", "observed");
+			history.addProperty("observedAt", last.toEpochMilli());
+			history.addProperty("elapsedDays", Duration.between(last, now).toDays());
+			history.addProperty("estimatedResetAt", reset.toEpochMilli());
+			history.addProperty("xpGained", xp - baseXp);
+			history.addProperty("questPointsGained", qp - baseQp);
+			history.addProperty("estimatedEligible", !now.isBefore(reset) && progress);
+		}
+		catch (NumberFormatException ignored)
+		{
+			// An invalid profile value must not hide the live journal or daily claims.
+		}
+		return history;
+	}
+
 	private JsonObject tears()
 	{
 		JsonObject result = new JsonObject();
+		String saved = config == null ? null : config.getRSProfileConfiguration(GROUP, TEARS_KEY, String.class);
+		result.add("lastObservedRun", tearsHistory(saved, Instant.now(),
+			client.getOverallExperience(), client.getVarpValue(VarPlayerID.QP)));
 		result.addProperty("availability", "unavailable");
 		result.addProperty("countdownRaw", client.getVarbitValue(VarbitID.TOG_COUNTDOWN));
 		Widget title = client.getWidget(InterfaceID.Questjournal.TITLE);

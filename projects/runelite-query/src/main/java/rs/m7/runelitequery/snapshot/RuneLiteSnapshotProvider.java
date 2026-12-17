@@ -71,6 +71,11 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 		this(client, clientThread, null, new AccountStateCache(), null);
 	}
 
+	public void recordTearsRun()
+	{
+		recurring.recordTearsRun();
+	}
+
 	public void recordKingdomCollection()
 	{
 		recurring.recordKingdomCollection();
