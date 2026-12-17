@@ -35,6 +35,9 @@ features, recurring activities, and RuneLite's cached item prices.
 `GET /v1/recurring-activities` reads daily diary claim flags, kingdom values
 while on Miscellania or Etceteria, and the visible Tears of Guthix quest
 journal. Open that journal to check both the weekly wait and XP/QP requirement.
+The plugin saves the time the Resources Collected screen opens in the character's
+RuneLite profile. `miscellania.lastObservedCollection` works off-island and counts
+full 24-hour periods, not production ticks. Collections on other clients may be missed.
 
 Responses retain explicit game-state, availability, freshness, paging,
 partiality, and truncation metadata. Logged-out or unavailable data is a

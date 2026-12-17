@@ -2,21 +2,47 @@ package rs.m7.runelitequery.snapshot;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.time.Duration;
+import java.time.Instant;
 import net.runelite.api.Client;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.util.Text;
 
 final class RecurringActivityReader
 {
+	private static final String GROUP = "runeliteQuery";
+	private static final String COLLECTION_KEY = "lastKingdomCollection";
 	private final Client client;
+	private final ConfigManager config;
 
-	RecurringActivityReader(Client client)
+	RecurringActivityReader(Client client, ConfigManager config)
 	{
 		this.client = client;
+		this.config = config;
+	}
+
+	void recordKingdomCollection()
+	{
+		config.setRSProfileConfiguration(GROUP, COLLECTION_KEY, Instant.now());
+	}
+
+	static JsonObject collectionHistory(Instant last, Instant now)
+	{
+		JsonObject history = new JsonObject();
+		if (last == null || last.isAfter(now))
+		{
+			history.addProperty("availability", "unavailable");
+			return history;
+		}
+		history.addProperty("availability", "observed");
+		history.addProperty("observedAt", last.toEpochMilli());
+		history.addProperty("elapsedDays", Duration.between(last, now).toDays());
+		return history;
 	}
 
 	JsonObject read(int region)
@@ -44,6 +70,8 @@ final class RecurringActivityReader
 	private JsonObject kingdom(int region)
 	{
 		JsonObject result = new JsonObject();
+		Instant last = config == null ? null : config.getRSProfileConfiguration(GROUP, COLLECTION_KEY, Instant.class);
+		result.add("lastObservedCollection", collectionHistory(last, Instant.now()));
 		// Off-island values can be unsynchronised, including a misleading zero coffer.
 		if (region != 10044 && region != 10300)
 		{

@@ -2,6 +2,7 @@ package rs.m7.runelitequery.snapshot;
 
 import com.google.gson.JsonObject;
 import java.lang.reflect.Proxy;
+import java.time.Instant;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
@@ -28,6 +29,17 @@ public class RecurringActivityReaderTest
 	}
 
 	@Test
+	public void collectionAgeCountsFullDaysNotMidnights()
+	{
+		Instant last = Instant.parse("2026-01-01T23:59:00Z");
+		JsonObject history = RecurringActivityReader.collectionHistory(last, last.plusSeconds(86460));
+		assertEquals(1, history.get("elapsedDays").getAsInt());
+		assertEquals(last.toEpochMilli(), history.get("observedAt").getAsLong());
+		assertFalse(RecurringActivityReader.collectionHistory(last, last.minusSeconds(1)).has("elapsedDays"));
+		assertFalse(read("").getAsJsonObject("miscellania").getAsJsonObject("lastObservedCollection").has("elapsedDays"));
+	}
+
+	@Test
 	public void readsOnlyTearsJournal()
 	{
 		JsonObject tears = read("<col=ff0000>Tears of Guthix</col>").getAsJsonObject("tearsOfGuthix");
@@ -48,7 +60,7 @@ public class RecurringActivityReaderTest
 				return id == VarbitID.VARROCK_DIARY_EASY_COMPLETE || id == VarbitID.ARDOUGNE_DIARY_MEDIUM_COMPLETE
 					|| id == VarbitID.ARDOUGNE_FREE_ESSENCE ? 1 : 0;
 			});
-		return new RecurringActivityReader(client).read(0);
+		return new RecurringActivityReader(client, null).read(0);
 	}
 
 	private Widget widget(String text)

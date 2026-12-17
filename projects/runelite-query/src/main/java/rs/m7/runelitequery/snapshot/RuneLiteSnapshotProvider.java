@@ -29,6 +29,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
 
 @Slf4j
@@ -45,6 +46,7 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 
 	private final Client client;
 	private final ClientThread clientThread;
+	private final RecurringActivityReader recurring;
 	private final ItemManager itemManager;
 	private final ProgressionSnapshotReader progression;
 	private final AccountStateSnapshotReader accountState;
@@ -53,8 +55,9 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 
 	@Inject
 	public RuneLiteSnapshotProvider(Client client, ClientThread clientThread,
-		ItemManager itemManager, AccountStateCache accountStateCache)
+		ItemManager itemManager, AccountStateCache accountStateCache, ConfigManager configManager)
 	{
+		this.recurring = new RecurringActivityReader(client, configManager);
 		this.client = client;
 		this.clientThread = clientThread;
 		this.itemManager = itemManager;
@@ -65,7 +68,12 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 
 	RuneLiteSnapshotProvider(Client client, ClientThread clientThread)
 	{
-		this(client, clientThread, null, new AccountStateCache());
+		this(client, clientThread, null, new AccountStateCache(), null);
+	}
+
+	public void recordKingdomCollection()
+	{
+		recurring.recordKingdomCollection();
 	}
 
 	public void observePohObjectSpawn(TileObject object, String objectType)
@@ -192,7 +200,7 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 				break;
 			case RECURRING_ACTIVITIES:
 				snapshot.add("recurringActivities", active
-					? new RecurringActivityReader(client).read(player.getWorldLocation().getRegionID()) : unavailable());
+					? recurring.read(player.getWorldLocation().getRegionID()) : unavailable());
 				break;
 			case SLAYER:
 				snapshot.add("slayer", active ? progression.slayer(arguments) : unavailable());

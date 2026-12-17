@@ -16,6 +16,7 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.StatChanged;
+import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.config.ConfigManager;
@@ -195,6 +196,15 @@ public class RuneLiteQueryPlugin extends Plugin
 			|| action == MenuAction.GAME_OBJECT_THIRD_OPTION
 			|| action == MenuAction.GAME_OBJECT_FOURTH_OPTION
 			|| action == MenuAction.GAME_OBJECT_FIFTH_OPTION;
+	}
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() == InterfaceID.MISC_COLLECTION && client.getGameState() == GameState.LOGGED_IN)
+		{
+			snapshots.recordKingdomCollection();
+		}
 	}
 
 	@Subscribe
