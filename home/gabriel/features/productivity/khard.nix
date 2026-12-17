@@ -8,5 +8,8 @@
       [addressbooks]
       [[contacts]]
       path = ~/Contacts/Main
+
+      [vcard]
+      private_objects = Full-Name,
     '';
 }
