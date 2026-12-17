@@ -9,8 +9,6 @@
     (pkgs.inputs.jagex-auth.default.wrapLaunch pkgs.runescape)
     pkgs.inputs.jagex-auth.default
     pkgs.runelite-query
-    # Replaces the Plugin Hub copy of 117 HD; uninstall that to avoid duplicates.
-    pkgs.runelite-hd
   ];
 
   home.file.".runelite/sideloaded-plugins".source = "${config.home.path}/share/runelite/plugins";
