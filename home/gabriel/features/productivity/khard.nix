@@ -10,6 +10,6 @@
       path = ~/Contacts/Main
 
       [vcard]
-      private_objects = Full-Name,
+      private_objects = Phonetic-First-Name,
     '';
 }
