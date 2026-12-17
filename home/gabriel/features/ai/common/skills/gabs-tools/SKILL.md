@@ -89,6 +89,13 @@ through their `displayname` files.
 `todomd edit`, and bare `todomd`, opens `$VISUAL` and asks `[y/N]` on an
 interactive terminal. That is Gabs's path, not an agent's.
 
+### Writing in Gabs's voice
+
+Preserve Gabs's wording on edits and use supplied titles verbatim. For new
+text, match the list's language and shorthand, not the chat's: usually terse
+Brazilian Portuguese (`Ver orçamento p/ cozinha`). Reserve name-only titles for
+shopping subtasks (`Café` under `Mercado`) and entries in `Reading List` or `Ideas`.
+
 ### Writing: editor-independent sessions
 
 `todomd session` is the agent path. It renders the lists into a `tasks.md`,
