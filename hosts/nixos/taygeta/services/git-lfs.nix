@@ -10,7 +10,9 @@
     runtimeInputs = [pkgs.coreutils pkgs.util-linux pkgs.git pkgs.git-lfs-transfer];
     text = ''
       pattern='^([a-zA-Z0-9_-][a-zA-Z0-9._-]*\.git) (upload|download)$'
-      [[ ''${SSH_ORIGINAL_COMMAND:-} =~ $pattern ]] || exit 1
+      # The relay sends just the arguments; Git LFS itself includes the command.
+      request=''${SSH_ORIGINAL_COMMAND:-}
+      [[ ''${request#git-lfs-transfer } =~ $pattern ]] || exit 1
       repo=''${BASH_REMATCH[1]}
       op=''${BASH_REMATCH[2]}
       cd ${storage}

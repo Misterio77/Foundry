@@ -3,6 +3,32 @@
   pkgs,
   ...
 }: let
+  lfsHost = "git-lfs@taygeta.m7.rs";
+  mirrorLfs = pkgs.writeShellApplication {
+    name = "mirror-lfs";
+    runtimeInputs = [pkgs.coreutils pkgs.git pkgs.git-lfs pkgs.openssh];
+    text = ''
+      remote=$1
+      # Even an LFS dry run can open SSH connections and prompt for a key touch.
+      mapfile -t refs < <(git rev-parse --branches --tags)
+      (( ''${#refs[@]} )) || exit 0
+      mapfile -t exclude < <(git rev-parse --not --remotes="$remote")
+      range=("''${refs[@]}" "''${exclude[@]}")
+      [[ -n $(git log -1 -m --format=%H -G '^oid sha256:' "''${range[@]}" --) ]] || exit 0
+
+      # Use the server's endpoints, not a .lfsconfig supplied by the push.
+      primary="${lfsHost}:$(basename "$PWD")"
+      target=$(git remote get-url --push "$remote")
+      case $target in
+        http://*|https://*) target="''${target%/}/info/lfs" ;;
+      esac
+      cache=$(mktemp -d)
+      trap 'rm -rf "$cache"' EXIT
+      git -c lfs.storage="$cache" -c lfs.url="$primary" -c lfs.sshtransfer=always \
+        -c lfs.concurrenttransfers=1 lfs fetch --all "$primary" "''${range[@]}"
+      git -c lfs.storage="$cache" -c lfs.pushurl="$target" lfs push "$remote" "''${refs[@]}"
+    '';
+  };
   postReceiveHook = pkgs.writeShellApplication {
     name = "post-receive";
     runtimeInputs = [
@@ -29,11 +55,15 @@
         exit 1
       fi
 
+      export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
       status=0
       for remote in "''${remotes[@]}"; do
         echo "Mirroring to $remote"
-        GIT_SSH_COMMAND='ssh -o BatchMode=yes' \
-          git push --prune "$remote" \
+        if ! ${mirrorLfs}/bin/mirror-lfs "$remote"; then
+          echo >&2 "LFS mirror failed for $remote; retry with git lfs push --all from a complete clone"
+          status=1
+        fi
+        git push --prune "$remote" \
           '+refs/heads/*:refs/heads/*' \
           '+refs/tags/*:refs/tags/*' || status=1
       done
@@ -72,7 +102,7 @@
         echo >&2 "LFS on Taygeta requires a forwarded SSH agent"
         exit 1
       fi
-      exec ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes git-lfs@taygeta.m7.rs "$repo" "$2"
+      exec ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes ${lfsHost} "$repo" "$2"
     '';
   };
   gitConfig = pkgs.writeText "gitconfig" ''
