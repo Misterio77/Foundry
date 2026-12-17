@@ -13,14 +13,16 @@ personal calendar/task edits:
 systemctl --user start vdirsyncer-calendar_personal.service
 ```
 
-Use `vdirsyncer-calendar_usp.service` for the USP account. Failed pairs retry on
-their next timer tick; they don't block healthy pairs.
+Use `vdirsyncer-calendar_usp.service` for USP and `vdirsyncer-calendar_mgc.service`
+for work (calendar only). Failed pairs retry on their next timer tick; they don't
+block healthy pairs.
 Inspect an individual pair with `systemctl --user status vdirsyncer-calendar_personal`
-and `journalctl --user -u vdirsyncer-calendar_personal` (likewise `calendar_usp`).
+and `journalctl --user -u vdirsyncer-calendar_personal` (likewise `calendar_usp`
+and `calendar_mgc`).
 Each pair has its own five-minute timer.
 
 `todomd session apply` syncs only `calendar_personal` through the `after_apply`
-hook, since the USP account doesn't support VTODO; don't start another sync
+hook, since the other accounts don't support VTODO; don't start another sync
 after it.
 
 ## Todos (todomd + `.ics`)
