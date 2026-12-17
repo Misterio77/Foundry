@@ -85,6 +85,9 @@ public class QueryDispatcher
 				rejectUnknownArguments(arguments, "sections");
 				validateArray(arguments, "sections", 3, "task", "rewards", "blocks");
 				return snapshots.snapshot(SnapshotType.SLAYER, arguments);
+			case "recurring-activities":
+				rejectUnknownArguments(arguments);
+				return snapshots.snapshot(SnapshotType.RECURRING_ACTIVITIES);
 			case "grand-exchange":
 				rejectUnknownArguments(arguments);
 				return snapshots.snapshot(SnapshotType.GRAND_EXCHANGE);

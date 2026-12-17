@@ -205,6 +205,9 @@ public final class QueryHttpServer implements AutoCloseable
 				requireAllowed(parameters, "section");
 				addStrings(arguments, "sections", parameters.get("section"));
 				return new Route("slayer", arguments);
+			case API_PREFIX + "/recurring-activities":
+				requireAllowed(parameters);
+				return new Route("recurring-activities", arguments);
 			case API_PREFIX + "/grand-exchange":
 				requireAllowed(parameters);
 				return new Route("grand-exchange", arguments);

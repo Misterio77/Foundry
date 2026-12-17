@@ -67,6 +67,7 @@ public class QueryHttpServerTest
 			"/v1/achievement-diaries?region=varrock",
 			"/v1/combat-achievements?tier=hard&completed=false&limit=3",
 			"/v1/slayer?section=task",
+			"/v1/recurring-activities",
 			"/v1/grand-exchange",
 			"/v1/stored-items?container=bank&query=rune&limit=3",
 			"/v1/account-wealth",

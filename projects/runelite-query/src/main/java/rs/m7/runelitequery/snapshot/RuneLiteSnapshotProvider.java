@@ -190,6 +190,10 @@ public class RuneLiteSnapshotProvider implements SnapshotProvider
 			case COMBAT_ACHIEVEMENTS:
 				snapshot.add("combatAchievements", active ? progression.combatAchievements(arguments) : unavailable());
 				break;
+			case RECURRING_ACTIVITIES:
+				snapshot.add("recurringActivities", active
+					? new RecurringActivityReader(client).read(player.getWorldLocation().getRegionID()) : unavailable());
+				break;
 			case SLAYER:
 				snapshot.add("slayer", active ? progression.slayer(arguments) : unavailable());
 				break;

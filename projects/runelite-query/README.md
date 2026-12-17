@@ -30,7 +30,11 @@ curl -fsS http://127.0.0.1:18471/v1/openapi.json | jq
 The API covers session context, skills, effects, carried and observed stored
 items, recent events, quests, achievement diaries, combat achievements, Slayer,
 Grand Exchange offers, estimated wealth, collection-log summaries, observed POH
-features, and RuneLite's cached item prices.
+features, recurring activities, and RuneLite's cached item prices.
+
+`GET /v1/recurring-activities` reads daily diary claim flags, kingdom values
+while on Miscellania or Etceteria, and the visible Tears of Guthix quest
+journal. Open that journal to check both the weekly wait and XP/QP requirement.
 
 Responses retain explicit game-state, availability, freshness, paging,
 partiality, and truncation metadata. Logged-out or unavailable data is a

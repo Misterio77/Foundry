@@ -200,6 +200,7 @@ public class QueryDispatcherTest
 		ACHIEVEMENT_DIARIES("achievement-diaries"),
 		COMBAT_ACHIEVEMENTS("combat-achievements"),
 		SLAYER("slayer"),
+		RECURRING_ACTIVITIES("recurring-activities"),
 		GRAND_EXCHANGE("grand-exchange"),
 		STORED_ITEMS("stored-items"),
 		ACCOUNT_WEALTH("account-wealth"),
