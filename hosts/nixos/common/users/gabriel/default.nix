@@ -41,7 +41,6 @@ in {
       "git"
       "i2c"
       "libvirtd"
-      "minecraft"
       "openrazer"
       "mysql"
       "wpa_supplicant"

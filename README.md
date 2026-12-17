@@ -83,7 +83,6 @@ Some of the services I host:
 - *arrs (including torrent and usenet)
 - prometheus
 - websites (such as https://m7.rs)
-- minecraft
 - headscale
 
 Nixy stuff:
