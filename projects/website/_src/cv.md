@@ -81,8 +81,8 @@ Startup developing computer vision-based vending systems.
   - Advisor: Elisa Yumi Nakagawa.
 - MSc: Computer Science and Computational Mathematics (2023-2026)
   - Advisor: Elisa Yumi Nakagawa.
-  - Dissertation: *Free and open source software sustainability: an exploratory
-    analysis in the cloud observability ecosystem*.
+  - Dissertation: [*Free and open source software sustainability: an exploratory
+    analysis in the cloud observability ecosystem*](https://teses.usp.br/teses/disponiveis/55/55134/tde-16112026-165854/).
 
 My research focuses on software sustainability in open-source ecosystems and
 practices that support long-lived, self-sustaining projects. Some of this work
