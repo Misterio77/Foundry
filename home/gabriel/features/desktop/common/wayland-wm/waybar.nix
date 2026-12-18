@@ -60,6 +60,7 @@ in {
   programs.waybar = {
     enable = true;
     package = pkgs.waybar.overrideAttrs (oa: {
+      patches = (oa.patches or []) ++ lib.optional (hyprlandCfg.enable && oa.version == "0.15.0") ./waybar-hyprland-lua.patch;
       mesonFlags = (oa.mesonFlags or []) ++ ["-Dexperimental=true"];
     });
     systemd.enable = true;

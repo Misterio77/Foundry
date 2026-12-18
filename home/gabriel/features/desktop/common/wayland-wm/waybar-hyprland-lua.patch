@@ -1,0 +1,61 @@
+Backport workspace clicks from Alexays/Waybar#5013 to 0.15.0. Foundry
+uses Lua exclusively, so skip legacy detection. Use luaQuote and
+on_current_monitor from upstream backend.cpp at 5be86bc23f09.
+
+--- a/src/modules/hyprland/workspace.cpp
++++ b/src/modules/hyprland/workspace.cpp
+@@ -1,3 +1,4 @@
++#include <fmt/format.h>
+ #include <json/value.h>
+ #include <spdlog/spdlog.h>
+ 
+@@ -68,24 +69,33 @@
+ 
++static std::string luaQuote(const std::string& s) {
++  std::string out;
++  out.reserve(s.size() + 2);
++  out += '"';
++  for (const unsigned char c : s) {
++    if (c == '"' || c == '\\') {
++      out += '\\';
++      out += static_cast<char>(c);
++    } else if (c < 0x20) {
++      out += fmt::format("\\{:03d}", static_cast<int>(c));
++    } else {
++      out += static_cast<char>(c);
++    }
++  }
++  out += '"';
++  return out;
++}
++
+ bool Workspace::handleClicked(GdkEventButton* bt) const {
+   if (bt->type == GDK_BUTTON_PRESS) {
+     try {
+-      if (id() > 0) {  // normal
+-        if (m_workspaceManager.moveToMonitor()) {
+-          m_ipc.getSocket1Reply("dispatch focusworkspaceoncurrentmonitor " + std::to_string(id()));
+-        } else {
+-          m_ipc.getSocket1Reply("dispatch workspace " + std::to_string(id()));
+-        }
+-      } else if (!isSpecial()) {  // named (this includes persistent)
+-        if (m_workspaceManager.moveToMonitor()) {
+-          m_ipc.getSocket1Reply("dispatch focusworkspaceoncurrentmonitor name:" + name());
+-        } else {
+-          m_ipc.getSocket1Reply("dispatch workspace name:" + name());
+-        }
+-      } else if (id() != -99) {  // named special
+-        m_ipc.getSocket1Reply("dispatch togglespecialworkspace " + name());
++      if (isSpecial()) {
++        const auto arg = id() == -99 ? "" : luaQuote(name());
++        m_ipc.getSocket1Reply("/dispatch hl.dsp.workspace.toggle_special(" + arg + ")");
+-      } else {  // special
++      } else {
+-        m_ipc.getSocket1Reply("dispatch togglespecialworkspace");
++        const auto target = id() > 0 ? std::to_string(id()) : luaQuote("name:" + name());
++        const auto monitor = m_workspaceManager.moveToMonitor() ? ", on_current_monitor = true" : "";
++        m_ipc.getSocket1Reply("/dispatch hl.dsp.focus({ workspace = " + target + monitor + " })");
+       }
+       return true;
+     } catch (const std::exception& e) {
+       spdlog::error("Failed to dispatch workspace: {}", e.what());
