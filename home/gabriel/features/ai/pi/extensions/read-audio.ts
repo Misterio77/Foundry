@@ -12,6 +12,7 @@ import { Type } from "typebox";
 const run = promisify(execFile);
 const name = "read_audio";
 const maxSeconds = 300;
+const maxAudioBytes = 64 * 1024 * 1024;
 
 function supported(model: ExtensionContext["model"]) {
   return model?.provider === "openai-codex" && model.id === "gpt-6.3-astra";
@@ -19,7 +20,7 @@ function supported(model: ExtensionContext["model"]) {
 
 export default function (pi: ExtensionAPI) {
   // Store only text in Pi's transcript. Bound the audio replayed on each request.
-  const clips = new Map<string, string>();
+  const clips = new Map<string, { bytes: number; url: string }>();
   function select(model: ExtensionContext["model"]) {
     const active = pi.getActiveTools().filter((tool) => tool !== name);
     if (supported(model)) active.push(name);
@@ -38,7 +39,7 @@ export default function (pi: ExtensionAPI) {
     defaultActive: false,
     exposure: "model-only",
     description:
-      "Listen to local audio or a video's first audio track. Only the latest two clips stay attached. For long recordings, read one clip per turn, record brief timestamped observations in the next call's previousNotes, and advance to the next unread offset. Never restart just because earlier audio expired.",
+      "Listen to local audio or a video's first audio track. Older clips expire when the 64 MiB audio budget fills. For long recordings, read one clip per turn, record brief timestamped observations in the next call's previousNotes, and advance to the next unread offset. Never restart just because earlier audio expired.",
     parameters: Type.Object({
       path: Type.String(),
       previousNotes: Type.Optional(
@@ -109,11 +110,20 @@ export default function (pi: ExtensionAPI) {
       );
       if (stdout.length <= 80) throw new Error("No audio at this offset");
       // Responses strips Pi's |item_id suffix from tool call IDs.
-      clips.set(
-        id.split("|")[0],
-        `data:audio/wav;base64,${stdout.toString("base64")}`,
-      );
-      if (clips.size > 2) clips.delete(clips.keys().next().value!);
+      const callId = id.split("|")[0];
+      clips.delete(callId);
+      // Uncompressed PCM plus its small WAV header bounds decoded bytes, not wire size.
+      clips.set(callId, {
+        bytes: stdout.length,
+        url: `data:audio/wav;base64,${stdout.toString("base64")}`,
+      });
+      let total = 0;
+      for (const clip of clips.values()) total += clip.bytes;
+      for (const [key, clip] of clips) {
+        if (total <= maxAudioBytes) break;
+        clips.delete(key);
+        total -= clip.bytes;
+      }
       const notes = params.previousNotes
         ? `Previous clip notes: ${params.previousNotes}\n`
         : "";
@@ -146,7 +156,7 @@ export default function (pi: ExtensionAPI) {
       )
         return item;
       if (typeof item.output !== "string") return item;
-      const audio_url = clips.get(item.call_id);
+      const audio_url = clips.get(item.call_id)?.url;
       const text = item.output.replace(
         / If audio is absent, read it again\.$/,
         "",
