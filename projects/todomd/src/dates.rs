@@ -275,6 +275,26 @@ pub fn parse_markdown_at(input: &str, context: &DateContext) -> Result<DateValue
     }
 
     let lower = input.trim().to_lowercase();
+    // chrono-english stops at these day names, ignoring any following clock time.
+    let (day, clock) = lower.rsplit_once(' ').unwrap_or(("today", &lower));
+    let today = context.now.date_naive();
+    let date = match day.strip_suffix(" at").unwrap_or(day) {
+        "today" => Some(today),
+        "tomorrow" => today.succ_opt(),
+        "yesterday" => today.pred_opt(),
+        _ => None,
+    };
+    if let Some(date) = date
+        && clock.contains(':')
+    {
+        let time = NaiveTime::parse_from_str(clock, "%H:%M")
+            .or_else(|_| NaiveTime::parse_from_str(clock, "%H:%M:%S"))
+            .with_context(|| format!("invalid clock time {clock:?}"))?;
+        return context
+            .resolve_local(date.and_time(time))
+            .map(DateValue::DateTime);
+    }
+
     let input = lower
         .strip_prefix("in ")
         .filter(|rest| parse_duration(rest).is_ok())
@@ -453,6 +473,31 @@ mod tests {
                 .marker(),
             "\"2026-09-07 20:15\""
         );
+    }
+
+    #[test]
+    fn clock_times_use_the_local_day_without_inheriting_the_current_time() {
+        let context = DateContext::in_timezone(
+            "America/Sao_Paulo",
+            "2026-09-08T02:59:42.123Z".parse().unwrap(),
+        )
+        .unwrap();
+        for (input, expected) in [
+            ("14:30", "20260907T143000"),
+            ("today 14:30", "20260907T143000"),
+            ("today at 00:00", "20260907T000000"),
+            ("tomorrow 08:15", "20260908T081500"),
+            ("yesterday 23:59:12", "20260906T235912"),
+        ] {
+            assert_eq!(
+                parse_markdown_at(input, &context).unwrap().ics_value(),
+                expected,
+                "{input}"
+            );
+        }
+        for input in ["24:00", "today 12:60", "14:30:00.5"] {
+            assert!(parse_markdown_at(input, &context).is_err(), "{input}");
+        }
     }
 
     #[test]

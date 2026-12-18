@@ -238,7 +238,11 @@ Indentation writes `RELATED-TO;RELTYPE=PARENT`. Descendants cannot carry
 `@list`; moving a root moves its whole tree. Dangling source relationships
 render as roots, while cycles abort loading.
 
-Dates accept `YYYY-MM-DD`, local datetimes, ISO/RFC 3339 timestamps, and English
+A bare `HH:MM` means today in local time, even if that time has passed.
+`-14:30` and `-"today 14:30"` set the same due time. Use `+` for a start time,
+for example `+"tomorrow 09:15"`.
+
+Dates also accept `YYYY-MM-DD`, local datetimes, ISO/RFC 3339 timestamps, and English
 expressions such as `friday`, `tomorrow morning`, `tomorrow night`, `yesterday`,
 `1 week ago`, and `in 2 days`. Dayparts are midnight (00:00), morning (09:00),
 noon (12:00), afternoon (15:00), evening (18:00), and night/tonight (20:00).
