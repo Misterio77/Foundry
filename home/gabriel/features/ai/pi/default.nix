@@ -9,6 +9,9 @@
     pname = "extensions";
     version = "unstable";
     src = ./extensions;
+    postPatch = ''
+      substituteInPlace read-audio.ts --replace-fail '"ffmpeg"' '"${lib.getExe pkgs.ffmpeg-headless}"'
+    '';
     npmDeps = pkgs.importNpmLock {npmRoot = ./extensions;};
     npmConfigHook = pkgs.importNpmLock.npmConfigHook;
   };
