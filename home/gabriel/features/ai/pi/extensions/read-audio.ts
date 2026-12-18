@@ -38,9 +38,15 @@ export default function (pi: ExtensionAPI) {
     defaultActive: false,
     exposure: "model-only",
     description:
-      "Listen to local audio or a video's first audio track. Sends up to 300 seconds to Astra. Only the last two clips stay attached; read longer recordings in successive turns.",
+      "Listen to local audio or a video's first audio track. Only the latest two clips stay attached. For long recordings, read one clip per turn, record brief timestamped observations in the next call's previousNotes, and advance to the next unread offset. Never restart just because earlier audio expired.",
     parameters: Type.Object({
       path: Type.String(),
+      previousNotes: Type.Optional(
+        Type.String({
+          description:
+            "Observations from the preceding clip, not the one being requested.",
+        }),
+      ),
       start: Type.Optional(
         Type.Number({
           minimum: 0,
@@ -108,11 +114,14 @@ export default function (pi: ExtensionAPI) {
         `data:audio/wav;base64,${stdout.toString("base64")}`,
       );
       if (clips.size > 2) clips.delete(clips.keys().next().value!);
+      const notes = params.previousNotes
+        ? `Previous clip notes: ${params.previousNotes}\n`
+        : "";
       return {
         content: [
           {
             type: "text",
-            text: `Read ${path} from ${start}s for up to ${duration}s. If audio is absent, read it again.`,
+            text: `${notes}Read ${path} from ${start}s for up to ${duration}s. Next offset: ${start + duration}s if continuing.`,
           },
         ],
         details: undefined,
@@ -121,21 +130,42 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_provider_request", ({ payload }, ctx) => {
-    if (!supported(ctx.model) || !clips.size) return;
+    if (!supported(ctx.model)) return;
     const body = payload as { model: string; input: Record<string, unknown>[] };
     if (body.model !== ctx.model?.id || !Array.isArray(body.input)) return;
+    // Match calls in the transcript too: the in-memory cache is empty after resume.
+    const audioCalls = new Set(
+      body.input
+        .filter((item) => item.type === "function_call" && item.name === name)
+        .map((item) => item.call_id),
+    );
     const input = body.input.map((item) => {
       if (
         item.type !== "function_call_output" ||
         typeof item.call_id !== "string"
       )
         return item;
+      if (typeof item.output !== "string") return item;
       const audio_url = clips.get(item.call_id);
-      if (!audio_url || typeof item.output !== "string") return item;
+      const text = item.output.replace(
+        / If audio is absent, read it again\.$/,
+        "",
+      );
+      if (!audio_url) {
+        if (
+          !audioCalls.has(item.call_id) ||
+          !/^(?:Read |Previous clip notes: )/.test(text)
+        )
+          return item;
+        return {
+          ...item,
+          output: `${text} Previously read; audio expired normally. Use the notes and continue from the furthest unread offset. Do not retry due to expiration.`,
+        };
+      }
       return {
         ...item,
         output: [
-          { type: "input_text", text: item.output },
+          { type: "input_text", text },
           { type: "input_audio", audio_url },
         ],
       };
