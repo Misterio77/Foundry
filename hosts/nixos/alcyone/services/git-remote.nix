@@ -5,6 +5,12 @@
 }: let
   repoRoot = "/srv/git";
   lfsHost = "git-lfs@taygeta.m7.rs";
+  # The fleet marker takes precedence even if the public marker is still present.
+  publicOnly = pkgs.writeShellScript "git-daemon-public-only" ''
+    test ! -e "$2/git-fleet-export-ok"
+  '';
+  # Serve the dumb HTTP protocol, not arbitrary files from a bare repository.
+  gitFiles = "(HEAD|info/refs|objects/(info/packs|[0-9a-f][0-9a-f]/[0-9a-f]+|pack/pack-[0-9a-f]+\\.(idx|pack)))";
   postReceiveHook = pkgs.writeShellApplication {
     name = "post-receive";
     runtimeInputs = [pkgs.coreutils pkgs.git pkgs.git-lfs pkgs.openssh];
@@ -93,22 +99,39 @@ in {
   services.gitDaemon = {
     enable = true;
     basePath = repoRoot;
+    options = "--forbid-override=receive-pack --access-hook=${publicOnly}";
   };
   networking.firewall.allowedTCPPorts = [config.services.gitDaemon.port];
 
-  # Dumb HTTP protocol: just plain static files, so things like browsegit work.
-  # Only repos marked with git-daemon-export-ok are served, same as gitDaemon.
   services.nginx.virtualHosts."git.m7.rs" = {
     forceSSL = true;
     enableACME = true;
-    root = repoRoot;
-    locations."~ ^/(?<repo>[^/]+\\.git)/".extraConfig = ''
-      if (!-f ${repoRoot}/$repo/git-daemon-export-ok) {
-        return 404;
-      }
-      add_header Access-Control-Allow-Origin "*" always;
-      try_files $uri =404;
-    '';
+    locations = {
+      "/".return = 404;
+      "~ ^/(?<repo>[a-zA-Z0-9_-][a-zA-Z0-9._-]*\\.git)/${gitFiles}$" = {
+        root = repoRoot;
+        extraConfig = ''
+          disable_symlinks on from=${repoRoot};
+          error_page 403 = @fleet;
+          if (-f ${repoRoot}/$repo/git-fleet-export-ok) { return 403; }
+          if (!-f ${repoRoot}/$repo/git-daemon-export-ok) { return 404; }
+          add_header Access-Control-Allow-Origin "*";
+          try_files $uri =404;
+        '';
+      };
+      "@fleet" = {
+        root = repoRoot;
+        extraConfig = ''
+          disable_symlinks on from=${repoRoot};
+          allow 127.0.0.1;
+          allow ::1;
+          allow ${config.services.headscale.settings.prefixes.v4};
+          allow ${config.services.headscale.settings.prefixes.v6};
+          deny all;
+          try_files $uri =404;
+        '';
+      };
+    };
   };
 
   users = {
