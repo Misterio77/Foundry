@@ -10,7 +10,7 @@ host, not of network, identity provider or access policy.
 | Host | Keep or move here |
 | --- | --- |
 | Alcyone | Mail/autoconfiguration, Authentik, Headscale/DERP, authoritative Git, static sites/shortlinks/redirects, files and Prometheus |
-| Taygeta | Screenshare and native x86 builds; move Grafana, Firefly, FreshRSS, avatars and Radicale here |
+| Taygeta | Git LFS and native x86 builds; move Grafana, Firefly, FreshRSS, avatars and Radicale here |
 | Celaeno | Nixbot, binary cache and native ARM builds |
 | Merope | Media, photos, residential downloads, bulk storage and backup repositories |
 
