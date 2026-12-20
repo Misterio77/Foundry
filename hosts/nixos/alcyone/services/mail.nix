@@ -140,14 +140,16 @@ in {
   # IMAP/SMTP still need this certificate without a webmail application.
   services.nginx.virtualHosts.${config.mailserver.fqdn} = {
     enableACME = true;
-    extraConfig = ''
-      allow 127.0.0.1;
-      allow ::1;
-      allow ${config.services.headscale.settings.prefixes.v4};
-      allow ${config.services.headscale.settings.prefixes.v6};
-      deny all;
-    '';
-    locations."/".return = "404";
+    locations."/" = {
+      return = "404";
+      extraConfig = ''
+        allow 127.0.0.1;
+        allow ::1;
+        allow ${config.services.headscale.settings.prefixes.v4};
+        allow ${config.services.headscale.settings.prefixes.v6};
+        deny all;
+      '';
+    };
   };
 
   # Autoconfig
