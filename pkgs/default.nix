@@ -15,6 +15,7 @@
   wacli = pkgs.callPackage ./wacli {};
 
   # Foundry projects
+  feeder-monitor = pkgs.callPackage ../projects/feeder-monitor {};
   website = pkgs.callPackage ../projects/website {};
   runelite-query = pkgs.callPackage ../projects/runelite-query {};
   gtkhal = pkgs.callPackage ../projects/gtkhal {};

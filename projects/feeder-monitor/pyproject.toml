@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feeder-monitor"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["prometheus-client", "tinytuya>=1.20"]
+
+[project.scripts]
+feeder-monitor = "feeder_monitor:main"
+
+[tool.setuptools]
+py-modules = ["feeder_monitor"]

@@ -120,6 +120,7 @@
           rules.settings = {
             apiVersion = 1;
             groups = [
+              (import ./feeder-alerts.nix)
               {
                 name = "default";
                 folder = "alerts";

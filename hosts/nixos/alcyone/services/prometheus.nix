@@ -73,6 +73,15 @@ in {
           ];
         }
         {
+          job_name = "feeder-monitor";
+          static_configs = [
+            {
+              targets = ["merope:${toString outputs.nixosConfigurations.merope.config.services.feeder-monitor.port}"];
+              labels.instance = "merope";
+            }
+          ];
+        }
+        {
           job_name = "hosts";
           scheme = "http";
           static_configs =
