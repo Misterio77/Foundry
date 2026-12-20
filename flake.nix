@@ -1,15 +1,6 @@
 {
   description = "Foundry - my public NixOS/home-manager infrastructure monorepo";
 
-  nixConfig = {
-    extra-substituters = [
-      "https://cache.m7.rs"
-    ];
-    extra-trusted-public-keys = [
-      "cache.m7.rs:kszZ/NSwE/TjhOcPPQ16IuUiuRSisdiIwhKZCxguaWg="
-    ];
-  };
-
   inputs = {
     # Nix ecosystem
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
