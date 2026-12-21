@@ -5,9 +5,10 @@
 }: let
   repoRoot = "/srv/git";
   lfsHost = "git-lfs@taygeta.m7.rs";
-  # The fleet marker takes precedence even if the public marker is still present.
+  publicMarker = "git-public-export-ok";
+  tailnetMarker = "git-tailnet-export-ok";
   publicOnly = pkgs.writeShellScript "git-daemon-public-only" ''
-    test ! -e "$2/git-fleet-export-ok"
+    [[ $1 == upload-pack && -f "$2/${publicMarker}" && ! -L "$2/${publicMarker}" && ! -e "$2/${tailnetMarker}" ]]
   '';
   # Serve the dumb HTTP protocol, not arbitrary files from a bare repository.
   gitFiles = "(HEAD|info/refs|objects/(info/packs|[0-9a-f][0-9a-f]/[0-9a-f]+|pack/pack-[0-9a-f]+\\.(idx|pack)))";
@@ -99,6 +100,8 @@ in {
   services.gitDaemon = {
     enable = true;
     basePath = repoRoot;
+    # The hook replaces Git's built-in git-daemon-export-ok check.
+    exportAll = true;
     options = "--forbid-override=receive-pack --access-hook=${publicOnly}";
   };
   networking.firewall.allowedTCPPorts = [config.services.gitDaemon.port];
@@ -112,14 +115,14 @@ in {
         root = repoRoot;
         extraConfig = ''
           disable_symlinks on from=${repoRoot};
-          error_page 403 = @fleet;
-          if (-f ${repoRoot}/$repo/git-fleet-export-ok) { return 403; }
-          if (!-f ${repoRoot}/$repo/git-daemon-export-ok) { return 404; }
+          error_page 403 = @tailnet;
+          if (-f ${repoRoot}/$repo/${tailnetMarker}) { return 403; }
+          if (!-f ${repoRoot}/$repo/${publicMarker}) { return 404; }
           add_header Access-Control-Allow-Origin "*";
           try_files $uri =404;
         '';
       };
-      "@fleet" = {
+      "@tailnet" = {
         root = repoRoot;
         extraConfig = ''
           disable_symlinks on from=${repoRoot};
