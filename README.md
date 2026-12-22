@@ -1,5 +1,10 @@
-[![built with nix](https://img.shields.io/static/v1?logo=nixos&logoColor=white&label=&message=Built%20with%20Nix&color=41439a)](https://builtwithnix.org)
-[![nixbot status](https://ci.m7.rs/repos/pull_based/m7/Foundry/badge.svg)](https://ci.m7.rs/repos/pull_based/m7/Foundry)
+# Now archived
+
+I've decided to consolidate this with my existing private monorepo, mostly because the internet's been a mess since LLM became cyber capable. Having all my infra (plus ciphertext) public is increasingly becoming a liability for me. This will be kept up for historical and educational reasons (even if I didn't, it's already indexed, archived, and trained on), and I'll try and publish snippets in my blog in the future! Maybe I'll put up a cleaned up version in the future as well.
+
+Thank you all for taking in interest in looking at my spaghetti, and hopefully this archival will stay useful :). Let me know (via email or otherwise) if you have any questions or if you need an updated snippet for anything.
+
+---
 
 # Foundry
 
